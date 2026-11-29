@@ -1,13 +1,13 @@
 #!/bin/bash
 # Mando de Vistazo desde la terminal (o por SSH): manda una orden a la app con una notificación Darwin.
-#   vistazo [toggle|deep|zone|copy|cycle|icon|test|testdeep|probe|snapshot|reload|relaunch|quit|hello|kbreload]
+#   vistazo [toggle|deep|zone|copy|cycle|icon|test|testdeep|probe|snapshot|reload|relaunch|quit|hello|kbreload|settings]
 #   vistazo log [N]      → últimas N líneas del registro
 CMD="${1:-toggle}"
 case "$CMD" in
   log) tail -n "${2:-30}" "$HOME/Library/Logs/vistazo.log" ;;
-  toggle|deep|zone|copy|cycle|icon|test|testdeep|probe|snapshot|reload|relaunch|quit|hello|kbreload)
+  toggle|deep|zone|copy|cycle|icon|test|testdeep|probe|snapshot|reload|relaunch|quit|hello|kbreload|settings)
     # Testigo de un solo uso: la app solo obedece si este archivo es de hace menos de 15 s.
     D="$HOME/.config/vistazo"; mkdir -p "$D"; chmod 700 "$D"; : > "$D/.remote"
     /usr/bin/notifyutil -p "com.nexus.vistazo.$CMD" ;;
-  *) echo "uso: vistazo toggle|deep|zone|copy|cycle|icon|test|testdeep|probe|snapshot|reload|relaunch|quit|hello|kbreload|log [N]"; exit 2 ;;
+  *) echo "uso: vistazo toggle|deep|zone|copy|cycle|icon|test|testdeep|probe|snapshot|reload|relaunch|quit|hello|kbreload|settings|log [N]"; exit 2 ;;
 esac

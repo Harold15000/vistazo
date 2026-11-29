@@ -59,8 +59,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Settings.shared.load()
         overlay = Overlay()
         engine = Engine()
-        registerHotKeys()
+        applyHotKeys()
         Remote.listen { [weak self] cmd in self?.remote(cmd) }
+        NotificationCenter.default.addObserver(forName: .vistazoSettingsChanged, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.settingsChanged() }
+        }
+        NotificationCenter.default.addObserver(forName: .vistazoShowSample, object: nil, queue: .main) { [weak self] n in
+            MainActor.assumeIsolated {
+                guard let self, !NSScreen.screens.isEmpty else { return }
+                self.overlay.apply()
+                self.overlay.flash(n.userInfo?["text"] as? String ?? "Así se verá la respuesta", on: Capture.mouseScreen(), seconds: 4)
+            }
+        }
         refreshStatusItem()
         if !Capture.hasPermission() {
             Log.w("sin permiso de grabación de pantalla")
@@ -71,12 +81,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         engine.prewarm()
-        ensureAutostart()
+        Autostart.ensureDefault()
         Knowledge.shared.seedFromBundle()
         Knowledge.shared.reload()
-        if firstRun {
+        if firstRun, ProcessInfo.processInfo.environment["VISTAZO_NO_PROMPT"] == nil {
+            // Primera vez: aviso en la cápsula y la ventana de Ajustes abierta en General.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
-                self?.note("Vistazo está listo · pulsa ⌘⇧Espacio sobre una pregunta", seconds: 6)
+                self?.note("Vistazo está listo · pulsa \(HotKeys.displayName(for: "toggle")) sobre una pregunta", seconds: 6)
+                SettingsWindow.shared.show(tab: "general")
             }
         }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake),
@@ -93,60 +105,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         engine.prewarm(force: true)
     }
 
-    /// Instalación sin terminal: si no hay LaunchAgent y la app corre desde Aplicaciones, se registra sola para
-    /// arrancar con el Mac. Si ya hay uno (instalación de desarrollo o ya hecho), no lo toca.
-    private func ensureAutostart() {
-        let fm = FileManager.default
-        let plist = Paths.home.appendingPathComponent("Library/LaunchAgents/com.nexus.vistazo.plist")
-        guard !fm.fileExists(atPath: plist.path) else { return }
-        let exe = Bundle.main.executablePath ?? ""
-        let apps = ["/Applications/", Paths.home.path + "/Applications/"]
-        guard apps.contains(where: { exe.hasPrefix($0) }) else { return }
-        let xml = """
-        <?xml version="1.0" encoding="UTF-8"?>
-        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-        <plist version="1.0"><dict>
-        <key>Label</key><string>com.nexus.vistazo</string>
-        <key>ProgramArguments</key><array><string>\(exe)</string></array>
-        <key>RunAtLoad</key><true/>
-        <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
-        <key>ProcessType</key><string>Interactive</string>
-        <key>LimitLoadToSessionType</key><string>Aqua</string>
-        <key>ThrottleInterval</key><integer>5</integer>
-        </dict></plist>
-        """
-        do {
-            try fm.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try xml.write(to: plist, atomically: true, encoding: .utf8)
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
-            p.arguments = ["bootstrap", "gui/\(getuid())", plist.path]
-            try? p.run()
-            Log.w("autostart instalado → \(plist.path)")
-        } catch {
-            Log.w("no pude instalar el autostart: \(error)")
-        }
+    /// Atajos según Ajustes (por defecto los de siempre). Con Vistazo desactivado, HotKeys solo deja «Ajustes» e «icono».
+    func applyHotKeys() {
+        let taken = HotKeys.apply([
+            "toggle": { [weak self] in self?.toggle() },
+            "deep": { [weak self] in self?.solve(deep: true) },
+            "zone": { [weak self] in self?.solve(zone: true) },
+            "copy": { [weak self] in self?.copyAnswer() },
+            "cycle": { [weak self] in self?.cycleModel() },
+            "icon": { [weak self] in self?.toggleIcon() },
+            "settings": { SettingsWindow.shared.show() },
+        ])
+        Log.w(taken.isEmpty ? "atajos OK" : "atajos ocupados por otra app: \(taken.joined(separator: ", "))")
+        if !taken.isEmpty { note("atajos ocupados por otra app: " + taken.joined(separator: ", "), seconds: 4) }
     }
 
-    private func registerHotKeys() {
-        HotKeys.install()
-        let cs = UInt32(cmdKey | shiftKey)
-        let ctrl = UInt32(controlKey)
-        let opt = UInt32(optionKey)
-        let space: UInt32 = 49, keyC: UInt32 = 8, keyM: UInt32 = 46, keyV: UInt32 = 9
-        let list: [(UInt32, UInt32, UInt32, String, () -> Void)] = [
-            (1, space, cs, "⌘⇧Espacio", { [weak self] in self?.toggle() }),
-            (2, space, cs | ctrl, "⌃⌘⇧Espacio", { [weak self] in self?.solve(deep: true) }),
-            (3, space, cs | opt, "⌥⌘⇧Espacio", { [weak self] in self?.solve(zone: true) }),
-            (4, keyC, cs | ctrl, "⌃⌘⇧C", { [weak self] in self?.copyAnswer() }),
-            (5, keyM, cs | ctrl, "⌃⌘⇧M", { [weak self] in self?.cycleModel() }),
-            (6, keyV, cs | ctrl, "⌃⌘⇧V", { [weak self] in self?.toggleIcon() }),
-        ]
-        var taken: [String] = []
-        for (id, key, mods, name, f) in list {
-            if !HotKeys.register(id: id, key: key, mods: mods, f) { taken.append(name) }
-        }
-        Log.w(taken.isEmpty ? "atajos OK" : "atajos ocupados por otra app: \(taken.joined(separator: ", "))")
+    /// Algo cambió en Ajustes: se reaplica todo lo que depende de ellos.
+    func settingsChanged() {
+        overlay.apply()
+        refreshStatusItem()
+        applyHotKeys()
+        engine.prewarm(force: true)
+        if !Settings.shared.enabled { stop() }
     }
 
     // MARK: - Órdenes
@@ -175,6 +155,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             engine.prewarm(force: true)
             Knowledge.shared.reload()
         case "kbreload": Knowledge.shared.reload()
+        case "settings": SettingsWindow.shared.show()
         case "hello": note("Vistazo ya está abierto · ⌘⇧Espacio para usarlo", seconds: 3)
         case "relaunch": relaunch()
         case "quit": NSApp.terminate(nil)
@@ -184,7 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// El atajo principal: si hay algo en pantalla (o pensando), lo quita; si no, resuelve.
     func toggle() {
-        guard !NSScreen.screens.isEmpty else { return }
+        guard !NSScreen.screens.isEmpty, Settings.shared.enabled else { return }
         if overlay.isShown || busy { stop() } else { solve() }
     }
 
@@ -199,6 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func solve(deep: Bool = false, zone: Bool = false, test: Bool = false) {
         guard !NSScreen.screens.isEmpty else { Log.w("sin pantallas"); return }
+        guard Settings.shared.enabled || test else { note("Vistazo está desactivado", seconds: 1.5); return }
         Capture.cancelZone()
         if overlay.isShown || busy {
             engine.cancel()
@@ -290,9 +272,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.engine.prewarm()
             case .failure(let e):
                 let c = Catalog.find(choiceID)
-                if e.isLimit, model == nil, c.provider == "claude", !s.fallback.isEmpty, c.model != s.fallback {
-                    Log.w("límite en \(job.label): repito con \(s.fallback)")
-                    self.ask(shot, deep: deep, test: test, g: g, choiceID: choiceID, model: s.fallback, kb: kb)
+                let fb = s.fallback
+                let fbID = fb.contains(":") || fb == "chatgpt" ? fb : "claude:" + fb
+                if e.isLimit, model == nil, !fb.isEmpty, fbID != c.id {
+                    Log.w("límite en \(job.label): repito con \(fb)")
+                    self.ask(shot, deep: deep, test: test, g: g, choiceID: choiceID, model: fb, kb: kb)
                     return
                 }
                 self.busy = false
@@ -421,7 +405,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         s.menuIcon.toggle()
         s.save()
         refreshStatusItem()
-        note(s.menuIcon ? "icono visible" : "icono oculto · ⌃⌘⇧V lo recupera")
+        note(s.menuIcon ? "icono visible" : "icono oculto · \(HotKeys.displayName(for: "icon")) lo recupera")
     }
 
     private func probe() {
@@ -470,9 +454,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.removeAllItems()
         menuActions.removeAll()
         let s = Settings.shared
-        menu.addItem(item("Resolver      ⌘⇧Espacio") { [weak self] in self?.later { $0.solve() } })
-        menu.addItem(item("A fondo      ⌃⌘⇧Espacio") { [weak self] in self?.later { $0.solve(deep: true) } })
-        menu.addItem(item("Elegir zona      ⌥⌘⇧Espacio") { [weak self] in self?.later { $0.solve(zone: true) } })
+        func k(_ id: String) -> String { let n = HotKeys.displayName(for: id); return n.isEmpty ? "" : "      " + n }
+        menu.addItem(item(s.enabled ? "Vistazo activado" : "Vistazo desactivado", on: s.enabled) {
+            s.enabled.toggle(); s.save()
+            NotificationCenter.default.post(name: .vistazoSettingsChanged, object: nil)
+        })
+        menu.addItem(.separator())
+        let acts: [NSMenuItem] = [
+            item("Resolver" + k("toggle")) { [weak self] in self?.later { $0.solve() } },
+            item("A fondo" + k("deep")) { [weak self] in self?.later { $0.solve(deep: true) } },
+            item("Elegir zona" + k("zone")) { [weak self] in self?.later { $0.solve(zone: true) } },
+        ]
+        acts.forEach { $0.isEnabled = s.enabled; menu.addItem($0) }
         menu.addItem(.separator())
         let models = Catalog.available
         menu.addItem(sub("Modelo", models.map { c in
@@ -504,25 +497,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             item(n, on: s.autoHide == v) { s.autoHide = v; s.save() }
         }))
         menu.addItem(.separator())
-        let copy = item("Copiar última respuesta      ⌃⌘⇧C") { [weak self] in self?.copyAnswer() }
+        let copy = item("Copiar última respuesta" + k("copy")) { [weak self] in self?.copyAnswer() }
         copy.isEnabled = !lastAnswer.isEmpty
         menu.addItem(copy)
-        menu.addItem(item("Cambiar de modelo      ⌃⌘⇧M") { [weak self] in self?.cycleModel() })
-        menu.addItem(item("Editar instrucciones…") { [weak self] in self?.edit(s.promptFile) })
-        menu.addItem(item("Editar instrucciones a fondo…") { [weak self] in self?.edit(s.deepPromptFile) })
-        menu.addItem(item("Editar memoria…") { [weak self] in self?.edit(s.memoryFile) })
+        menu.addItem(item("Cambiar de modelo" + k("cycle")) { [weak self] in self?.cycleModel() })
+        menu.addItem(item("Instrucciones y memoria…") { SettingsWindow.shared.show(tab: "instructions") })
         let info = NSMenuItem(title: Knowledge.shared.summary, action: nil, keyEquivalent: "")
         info.isEnabled = false
         menu.addItem(sub("Base de conocimiento", [
-            item("Usar base de conocimiento", on: s.kbEnabled) { s.kbEnabled.toggle(); s.save() },
+            item("Usar base de conocimiento", on: s.kbEnabled) {
+                s.kbEnabled.toggle(); s.save()
+                NotificationCenter.default.post(name: .vistazoSettingsChanged, object: nil)
+            },
             info,
             .separator(),
+            item("Gestionar colecciones…") { SettingsWindow.shared.show(tab: "knowledge") },
             item("Añadir documentos…") { [weak self] in self?.later { $0.importKB() } },
             item("Abrir carpeta") { NSWorkspace.shared.open(Paths.kb) },
             item("Recargar") { Knowledge.shared.reload() },
         ]))
         menu.addItem(.separator())
-        menu.addItem(item("Ocultar este icono      ⌃⌘⇧V") { [weak self] in self?.toggleIcon() })
+        menu.addItem(item("Ajustes…" + k("settings")) { SettingsWindow.shared.show() })
+        menu.addItem(item("Ocultar este icono" + k("icon")) { [weak self] in self?.toggleIcon() })
         menu.addItem(item("Salir de Vistazo") { NSApp.terminate(nil) })
     }
 
@@ -561,7 +557,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.activate(ignoringOtherApps: true)
         let p = NSOpenPanel()
         p.title = "Añadir a la base de conocimiento"
-        p.message = "Elige PDF, Word, texto, una carpeta o un .zip"
+        p.message = "PDF, PowerPoint, Word, Excel, imágenes, texto, una carpeta o un .zip (van a la colección General)"
         p.prompt = "Añadir"
         p.canChooseFiles = true
         p.canChooseDirectories = true
