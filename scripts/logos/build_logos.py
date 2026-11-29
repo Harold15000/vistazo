@@ -10,16 +10,22 @@ HERE = Path(__file__).resolve().parent
 SRC = HERE / "src"
 OUT_SVG = HERE / "tiles"
 SWIFT = HERE.parent.parent / "Sources" / "Vistazo" / "ProviderLogos.swift"
+README_IMG = HERE.parent.parent / "docs" / "img" / "logos"     # PNG de 128 px para el README
 OUT_SVG.mkdir(exist_ok=True)
+README_IMG.mkdir(parents=True, exist_ok=True)
 
 
 def path_of(simple_icon_svg: str) -> str:
-    return re.search(r'<path d="([^"]+)"', simple_icon_svg).group(1)
+    m = re.search(r'<path d="([^"]+)"', simple_icon_svg)
+    assert m, "SVG sin <path>"
+    return m.group(1)
 
 
 def inner(svg: str) -> tuple[str, str]:
     """Devuelve (viewBox, contenido) de un SVG completo para anidarlo."""
-    vb = re.search(r'viewBox="([^"]+)"', svg).group(1)
+    m = re.search(r'viewBox="([^"]+)"', svg)
+    assert m, "SVG sin viewBox"
+    vb = m.group(1)
     body = re.sub(r"^.*?<svg[^>]*>", "", svg, flags=re.S)
     body = re.sub(r"</svg>\s*$", "", body.strip(), flags=re.S)
     return vb, body
@@ -75,7 +81,7 @@ for name, svg in TILES.items():
     sp = OUT_SVG / f"{name}.svg"
     sp.write_text(svg)
     pdf = subprocess.run(["rsvg-convert", "-f", "pdf", "-w", "64", "-h", "64", str(sp)], capture_output=True, check=True).stdout
-    subprocess.run(["rsvg-convert", "-w", "128", "-h", "128", str(sp), "-o", str(OUT_SVG / f"{name}.png")], check=True)
+    subprocess.run(["rsvg-convert", "-w", "128", "-h", "128", str(sp), "-o", str(README_IMG / f"{name}.png")], check=True)
     lines.append(f'        "{name}": "{base64.b64encode(pdf).decode()}",')
     print(f"{name}: pdf {len(pdf)} B")
 lines += ["    ]", "}", ""]
