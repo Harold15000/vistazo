@@ -7,6 +7,7 @@ final class MenuAction: NSObject {
     @objc func run() { f() }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var overlay: Overlay!
     var engine: Engine!
