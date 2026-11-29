@@ -71,28 +71,6 @@ enum Paths {
     }
 }
 
-// MARK: - Modelos
-
-struct ModelChoice {
-    let id: String
-    let provider: String  // "claude" | "codex"
-    let model: String
-    let label: String
-}
-
-enum Catalog {
-    static let claude: [ModelChoice] = [
-        ModelChoice(id: "claude:fable", provider: "claude", model: "fable", label: "Claude Fable"),
-        ModelChoice(id: "claude:sonnet", provider: "claude", model: "sonnet", label: "Claude Sonnet"),
-        ModelChoice(id: "claude:opus", provider: "claude", model: "opus", label: "Claude Opus"),
-        ModelChoice(id: "claude:haiku", provider: "claude", model: "haiku", label: "Claude Haiku"),
-    ]
-    static let chatgpt = ModelChoice(id: "chatgpt", provider: "codex", model: "", label: "ChatGPT")
-
-    static var available: [ModelChoice] { claude + (Paths.codex() != nil ? [chatgpt] : []) }
-    static func find(_ id: String) -> ModelChoice { (claude + [chatgpt]).first { $0.id == id } ?? claude[0] }
-}
-
 // MARK: - Ajustes (~/.config/vistazo/config.json)
 
 extension Notification.Name {

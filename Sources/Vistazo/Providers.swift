@@ -197,7 +197,7 @@ final class ClaudeJob: Job {
 // MARK: - ChatGPT (Codex CLI que trae la app de ChatGPT, con la sesión de ChatGPT)
 
 final class CodexJob: Job {
-    let label = "ChatGPT"
+    let label: String
     var onText: ((String) -> Void)?
     var onDone: ((Result<String, VError>) -> Void)?
 
@@ -219,6 +219,7 @@ final class CodexJob: Job {
         self.model = model
         self.effort = effort
         self.system = system
+        label = model.isEmpty ? "ChatGPT" : Catalog.choice(.codex, model).label
     }
 
     deinit {
@@ -356,7 +357,7 @@ final class CodexJob: Job {
     }
 }
 
-// MARK: - Motor: elige proveedor y mantiene un Claude precalentado
+// MARK: - Motor: elige proveedor y mantiene uno precalentado (Claude, Antigravity o Grok)
 
 @MainActor
 final class Engine {
@@ -364,6 +365,7 @@ final class Engine {
     private(set) var lastWasWarm = false
     private(set) var lastWarmAge = 0.0
     private var warm: ClaudeJob?
+    private var warmAcp: AcpJob?
     private var timer: Timer?
 
     init() {
@@ -372,38 +374,91 @@ final class Engine {
         }
     }
 
-    /// Deja un `claude` arrancado y esperando la siguiente captura (de ~2,5 s a ~0,6 s en el Mac).
-    func prewarm(force: Bool = false) {
-        let s = Settings.shared
-        let c = Catalog.find(s.model)
-        guard s.prewarm, c.provider == "claude", let path = Paths.claude() else {
-            warm?.cancel()
-            warm = nil
-            return
-        }
-        let sys = s.systemPrompt(deep: false)
-        let key = ClaudeJob.key(c.model, s.effort, sys)
-        if !force, let w = warm, w.alive, w.key == key, Date().timeIntervalSince(w.created) < 20 * 60 { return }
-        warm?.cancel()
-        warm = nil
-        do {
-            warm = try ClaudeJob(path: path, model: c.model, effort: s.effort, system: sys, fallback: s.fallback)
-        } catch {
-            Log.w("no pude precalentar Claude: \(error)")
+    /// Modelo de Claude de respaldo para `--fallback-model`: solo si el ajuste es un alias de Claude
+    /// ("sonnet" o "claude:sonnet"); si apunta a otro proveedor lo gestiona `start(model:)`.
+    static func claudeFallback(_ f: String) -> String {
+        if f.hasPrefix("claude:") { return String(f.dropFirst(7)) }
+        return f.contains(":") || ProviderKind(rawValue: f) != nil || f == "chatgpt" ? "" : f
+    }
+
+    static func effort(_ k: ProviderKind, deep: Bool) -> String {
+        switch k {
+        case .grok: return deep ? "high" : "low"
+        default: return ""
         }
     }
 
+    /// Deja el CLI del modelo por defecto arrancado y esperando la siguiente captura
+    /// (Claude: de ~2,5 s a ~0,6 s en el Mac; Antigravity/Grok: proceso + sesión ACP ya creados).
+    func prewarm(force: Bool = false) {
+        let s = Settings.shared
+        let c = Catalog.find(s.model)
+        let sys = s.systemPrompt(deep: false)
+        if s.prewarm, c.provider == "claude", let path = Paths.claude() {
+            warmAcp?.cancel(); warmAcp = nil
+            let key = ClaudeJob.key(c.model, s.effort, sys)
+            if !force, let w = warm, w.alive, w.key == key, Date().timeIntervalSince(w.created) < 20 * 60 { return }
+            warm?.cancel()
+            warm = nil
+            do {
+                warm = try ClaudeJob(path: path, model: c.model, effort: s.effort, system: sys, fallback: Engine.claudeFallback(s.fallback))
+            } catch {
+                Log.w("no pude precalentar Claude: \(error)")
+            }
+            return
+        }
+        warm?.cancel(); warm = nil
+        guard s.prewarm, let k = ProviderKind(rawValue: c.provider), k == .agy || k == .grok, let path = k.binary(),
+              ProviderRegistry.cached(k)?.session != .disconnected else {
+            warmAcp?.cancel(); warmAcp = nil
+            return
+        }
+        let eff = Engine.effort(k, deep: false)
+        let key = AcpJob.key(k, c.model, eff, sys)
+        if !force, let w = warmAcp, w.alive, w.key == key, Date().timeIntervalSince(w.created) < 20 * 60 { return }
+        warmAcp?.cancel()
+        warmAcp = nil
+        do {
+            warmAcp = try AcpJob(kind: k, path: path, model: c.model, effort: eff, system: sys)
+        } catch {
+            Log.w("no pude precalentar \(k.name): \(error)")
+        }
+    }
+
+    /// `model`: alias de Claude para repetir con otro modelo (límite de uso) o, si trae «:», otro id de modelo
+    /// completo ("grok:grok-4.6", "chatgpt"…) al que se cambia de proveedor.
     func start(choiceID: String, deep: Bool, model: String? = nil) throws -> Job {
         cancel()
+        if let m = model, m.contains(":") || m == "chatgpt" { return try start(choiceID: m, deep: deep) }
         let s = Settings.shared
         let c = Catalog.find(choiceID)
         let sys = s.systemPrompt(deep: deep)
-        if c.provider == "codex" {
-            guard let path = Paths.codex() else { throw VError(short: "no encuentro ChatGPT en este Mac") }
+        let kind = ProviderKind(rawValue: c.provider) ?? .claude
+        switch kind {
+        case .codex:
+            guard let path = Paths.codex() ?? kind.binary() else { throw VError(short: "no encuentro ChatGPT en este Mac") }
             lastWasWarm = false
             let j = CodexJob(path: path, model: c.model, effort: deep ? "medium" : "low", system: sys)
             active = j
             return j
+        case .agy, .grok:
+            guard let path = kind.binary() else { throw VError(short: "no encuentro \(kind.name) en este Mac") }
+            let eff = Engine.effort(kind, deep: deep)
+            let key = AcpJob.key(kind, c.model, eff, sys)
+            if let w = warmAcp, w.alive, w.key == key {
+                lastWasWarm = true
+                lastWarmAge = Date().timeIntervalSince(w.created)
+                warmAcp = nil
+                active = w
+                return w
+            }
+            lastWasWarm = false
+            lastWarmAge = 0
+            let j = try AcpJob(kind: kind, path: path, model: c.model, effort: eff, system: sys)
+            active = j
+            return j
+        case .claude:
+            break
         }
         guard let path = Paths.claude() else { throw VError(short: "no encuentro Claude Code en este Mac") }
         let m = model ?? c.model
@@ -418,7 +473,7 @@ final class Engine {
         }
         lastWasWarm = false
         lastWarmAge = 0
-        let j = try ClaudeJob(path: path, model: m, effort: effort, system: sys, fallback: s.fallback)
+        let j = try ClaudeJob(path: path, model: m, effort: effort, system: sys, fallback: Engine.claudeFallback(s.fallback))
         active = j
         return j
     }
@@ -428,9 +483,16 @@ final class Engine {
         active = nil
     }
 
+    func stopTimer() {
+        timer?.invalidate()
+        timer = nil
+    }
+
     func shutdown() {
         cancel()
         warm?.cancel()
         warm = nil
+        warmAcp?.cancel()
+        warmAcp = nil
     }
 }
