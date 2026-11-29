@@ -4,6 +4,8 @@ VISTAZO — instalación (no hace falta terminal)
 
 2) En Aplicaciones, haz CLIC DERECHO sobre Vistazo → "Abrir" → "Abrir".
    (Solo la primera vez. Sale un aviso porque la app no viene de la App Store.)
+   Si no te deja, ve a: Ajustes del sistema → Privacidad y seguridad,
+   baja hasta "Vistazo" y pulsa "Abrir igualmente".
 
 3) Te pedirá permiso para ver la pantalla. Ve a:
    Ajustes del sistema → Privacidad y seguridad → Grabación de pantalla y audio
