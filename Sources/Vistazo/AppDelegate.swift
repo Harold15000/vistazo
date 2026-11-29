@@ -24,9 +24,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         let me = ProcessInfo.processInfo.processIdentifier
         let bid = Bundle.main.bundleIdentifier ?? "com.nexus.vistazo"
-        if let other = NSRunningApplication.runningApplications(withBundleIdentifier: bid)
-            .first(where: { $0.processIdentifier != me }) {
-            Log.w("ya hay otra instancia (pid \(other.processIdentifier)); salgo")
+        // Una sola instancia. Si otra se está cerrando (reinicio para aplicar el permiso), se la espera un poco.
+        func other() -> pid_t? {
+            NSRunningApplication.runningApplications(withBundleIdentifier: bid)
+                .map(\.processIdentifier).first { $0 != me && kill($0, 0) == 0 }
+        }
+        var waited = 0.0
+        while other() != nil && waited < 4 {
+            Thread.sleep(forTimeInterval: 0.25)
+            waited += 0.25
+        }
+        if let pid = other() {
+            Log.w("ya hay otra instancia (pid \(pid)); salgo")
             exit(0)
         }
         Paths.ensure()
@@ -40,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !Capture.hasPermission() {
             Log.w("sin permiso de grabación de pantalla: lo pido")
             Capture.requestPermission()
+            watchPermission()
         }
         engine.prewarm()
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake),
@@ -217,7 +227,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func captureFailed(_ error: Error) {
         let screen = Capture.mouseScreen()
         Log.w("captura falló: \(error) permiso=\(Capture.hasPermission())")
-        if !Capture.hasPermission() {
+        let tcc = "\(error)".contains("TCC") || "\(error)".contains("-3801") || !Capture.hasPermission()
+        if tcc {
+            // Si el permiso se dio con la app abierta, macOS no lo aplica hasta reiniciarla: se reinicia sola una vez.
+            let last = UserDefaults.standard.double(forKey: "lastPermissionRelaunch")
+            if Date().timeIntervalSince1970 - last > 300 {
+                UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastPermissionRelaunch")
+                overlay.flash("reiniciando Vistazo para aplicar el permiso… vuelve a pulsar", on: screen, seconds: 2)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.relaunch() }
+                return
+            }
             showError("falta el permiso de grabación de pantalla", on: screen)
             if !askedPermission {
                 askedPermission = true
@@ -226,6 +245,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else {
             showError("no pude capturar la pantalla", on: screen)
         }
+    }
+
+    /// Mientras no haya permiso, mira cada 3 s; en cuanto se concede, se reinicia para que macOS lo aplique.
+    private func watchPermission() {
+        Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] t in
+            MainActor.assumeIsolated {
+                guard Capture.hasPermission() else { return }
+                t.invalidate()
+                Log.w("permiso de grabación concedido: reinicio")
+                self?.relaunch()
+            }
+        }
+    }
+
+    /// Reinicio limpio: launchd vuelve a lanzar la app (y si no venía de launchd, la lanza igual).
+    func relaunch() {
+        Log.w("reinicio")
+        engine?.shutdown()
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+        p.arguments = ["kickstart", "-k", "gui/\(getuid())/com.nexus.vistazo"]
+        try? p.run()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { exit(0) }
     }
 
     func copyAnswer() {
