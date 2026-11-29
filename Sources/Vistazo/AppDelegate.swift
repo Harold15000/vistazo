@@ -10,7 +10,7 @@ final class MenuAction: NSObject {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static weak var shared: AppDelegate?
-    static let versionString = "0.3.1"
+    static let versionString = "0.3.2"
     var overlay: Overlay!
     var engine: Engine!
     var status: NSStatusItem?
