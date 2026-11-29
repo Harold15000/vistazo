@@ -86,7 +86,7 @@ final class Settings {
 
     var model = "claude:fable"
     var deepModel = "claude:fable"
-    var effort = "low"
+    var effort = "medium"   // con "low" fallaba cálculos sencillos (1/6 vs 6/6) sin ganar velocidad
     var deepEffort = "high"
     var fallback = "sonnet"
     var opacity = 0.4
