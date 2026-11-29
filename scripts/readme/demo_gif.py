@@ -1,12 +1,16 @@
-# Monta la animación del README: pregunta → se pulsa el atajo → aparece la respuesta → se vuelve a pulsar → se oculta.
-# Entradas: dos PNG del mismo tamaño generados con `Vistazo --render-demo` (pregunta sola y pregunta con cápsula).
-# Uso: python3 scripts/readme/demo_gif.py <pregunta.png> <respuesta.png> <salida.gif> [ancho=960] [atajo="⌘ ⇧ Espacio"]
-import base64
+# Monta la animación del README: pregunta → se pulsa el atajo → aparece la respuesta → zoom a la cápsula →
+# vuelta → se pulsa otra vez → se oculta. Genera GIF (README) y, opcional, MP4.
+# Entradas: dos PNG del mismo tamaño hechos con `Vistazo --render-demo` (pregunta sola y con la cápsula).
+# Uso: python3 scripts/readme/demo_gif.py <pregunta.png> <respuesta.png> <salida.gif> [--mp4 salida.mp4]
+#      [--width 960] [--keys "⌘ ⇧ Espacio"] [--focus x,y,w,h]   (zona del zoom, en píxeles de la imagen de entrada)
+import argparse
+import shutil
 import struct
 import subprocess
-import sys
 import tempfile
 from pathlib import Path
+
+FPS = 20
 
 
 def png_size(p: Path) -> tuple[int, int]:
@@ -15,67 +19,93 @@ def png_size(p: Path) -> tuple[int, int]:
     return struct.unpack(">II", head[16:24])
 
 
-def with_keys(src: Path, dst: Path, keys: list[str]) -> None:
-    """Superpone las teclas del atajo (estilo teclado de Mac) centradas arriba."""
-    w, h = png_size(src)
-    s = w / 1280                                   # escala respecto al diseño de 1280 px
-    key_h, gap, pad = 64 * s, 14 * s, 20 * s
-    widths = [max(64 * s, (len(k) * 26 + 40) * s) for k in keys]
-    plus = 30 * s
+def keys_svg(w: int, keys: list[str]) -> str:
+    """Teclas del atajo (estilo teclado de Mac), centradas arriba, en coordenadas de la imagen."""
+    s = w / 1280
+    key_h, pad, plus = 52 * s, 14 * s, 26 * s
+    widths = [max(52 * s, (len(k) * 22 + 34) * s) for k in keys]
     total = sum(widths) + plus * (len(keys) - 1) + 2 * pad
-    x = (w - total) / 2
-    y = 40 * s
-    parts = [f'<rect x="{x}" y="{y}" width="{total}" height="{key_h + 2 * pad}" rx="{22 * s}" fill="#000" fill-opacity="0.72"/>']
+    x, y = (w - total) / 2, 84 * s   # en el hueco entre la cabecera y la tarjeta de la pregunta
+    out = [f'<rect x="{x}" y="{y}" width="{total}" height="{key_h + 2 * pad}" rx="{18 * s}" fill="#000" fill-opacity="0.72"/>']
     cx = x + pad
     for i, (k, kw) in enumerate(zip(keys, widths)):
-        parts.append(f'<rect x="{cx}" y="{y + pad}" width="{kw}" height="{key_h}" rx="{12 * s}" fill="#FAFAFA"/>'
-                     f'<rect x="{cx}" y="{y + pad + key_h - 6 * s}" width="{kw}" height="{6 * s}" rx="{3 * s}" fill="#C7C7CC"/>'
-                     f'<text x="{cx + kw / 2}" y="{y + pad + key_h / 2 + 12 * s}" text-anchor="middle" '
-                     f'font-family="SF Pro Display, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="{34 * s}" '
-                     f'font-weight="600" fill="#1C1C1E">{k}</text>')
+        out.append(f'<rect x="{cx}" y="{y + pad}" width="{kw}" height="{key_h}" rx="{10 * s}" fill="#FAFAFA"/>'
+                   f'<rect x="{cx}" y="{y + pad + key_h - 5 * s}" width="{kw}" height="{5 * s}" rx="{2.5 * s}" fill="#C7C7CC"/>'
+                   f'<text x="{cx + kw / 2}" y="{y + pad + key_h / 2 + 10 * s}" text-anchor="middle" '
+                   f'font-family="SF Pro Display, Helvetica Neue, Helvetica, Arial, sans-serif" font-size="{28 * s}" '
+                   f'font-weight="600" fill="#1C1C1E">{k}</text>')
         cx += kw
         if i < len(keys) - 1:
-            parts.append(f'<text x="{cx + plus / 2}" y="{y + pad + key_h / 2 + 11 * s}" text-anchor="middle" '
-                         f'font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="{30 * s}" fill="#FFF">+</text>')
+            out.append(f'<text x="{cx + plus / 2}" y="{y + pad + key_h / 2 + 9 * s}" text-anchor="middle" '
+                       f'font-family="Helvetica Neue, Helvetica, Arial, sans-serif" font-size="{26 * s}" fill="#FFF">+</text>')
             cx += plus
-    b64 = base64.b64encode(src.read_bytes()).decode()
-    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}" viewBox="0 0 {w} {h}">'
-           f'<image x="0" y="0" width="{w}" height="{h}" href="data:image/png;base64,{b64}"/>{"".join(parts)}</svg>')
-    with tempfile.NamedTemporaryFile("w", suffix=".svg", delete=False) as t:
-        t.write(svg)
-    subprocess.run(["rsvg-convert", t.name, "-o", str(dst)], check=True)
-    Path(t.name).unlink()
+    return "".join(out)
 
 
-def build(question: Path, answer: Path, out: Path, width: int = 960, combo: str = "⌘ ⇧ Espacio") -> None:
-    keys = combo.split()
-    tmp = Path(tempfile.mkdtemp(prefix="vistazo-gif-"))
-    qk, ak = tmp / "qk.png", tmp / "ak.png"
-    with_keys(question, qk, keys)
-    with_keys(answer, ak, keys)
-    # (imagen, segundos en pantalla, fundido hacia la siguiente)
-    seq = [(question, 1.6, 0.12), (qk, 0.75, 0.25), (answer, 2.6, 0.12), (ak, 0.6, 0.25), (question, 1.2, 0.0)]
-    args = ["ffmpeg", "-y", "-loglevel", "error"]
-    for img, dur, _ in seq:
-        args += ["-loop", "1", "-t", f"{dur + 0.3:.2f}", "-framerate", "25", "-i", str(img)]
-    chain, offset, label = [], 0.0, "[0]"
-    for i in range(1, len(seq)):
-        offset += seq[i - 1][1]
-        fade = seq[i - 1][2] or 0.04
-        nxt = f"[v{i}]"
-        chain.append(f"{label}[{i}]xfade=transition=fade:duration={fade:.2f}:offset={offset - fade:.2f}{nxt}")
-        offset -= fade
-        label = nxt
-    chain.append(f"{label}fps=20,scale={width}:-1:flags=lanczos,split[a][b];"
-                 f"[a]palettegen=max_colors=192:stats_mode=diff[p];[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle")
-    args += ["-filter_complex", ";".join(chain), "-loop", "0", str(out)]
-    subprocess.run(args, check=True)
-    for p in (qk, ak):
-        p.unlink()
-    tmp.rmdir()
+def ease(t: float) -> float:
+    return t * t * (3 - 2 * t)
+
+
+def build(question: Path, answer: Path, gif: Path, mp4: Path | None, width: int, keys: list[str],
+          focus: tuple[float, float, float, float] | None) -> None:
+    w, h = png_size(question)
+    assert png_size(answer) == (w, h), "las dos imágenes deben medir lo mismo"
+    height = round(width * h / w)
+    if focus is None:   # por defecto, la esquina inferior derecha (donde sale la cápsula) a 2,67 aumentos
+        fw, fh = w * 0.375, h * 0.375
+        focus = (w - fw, h - fh, fw, fh)
+    tmp = Path(tempfile.mkdtemp(prefix="vistazo-anim-"))
+    shutil.copy(question, tmp / "q.png")
+    shutil.copy(answer, tmp / "a.png")
+    full = (0.0, 0.0, float(w), float(h))
+    frames: list[tuple[str, float]] = []   # (png, duración)
+
+    def frame(img: str, view: tuple[float, ...], with_keys: bool, dur: float) -> None:
+        n = len(frames)
+        vx, vy, vw, vh = view
+        svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="{vx} {vy} {vw} {vh}">'
+               f'<image x="0" y="0" width="{w}" height="{h}" href="{img}"/>{keys_svg(w, keys) if with_keys else ""}</svg>')
+        (tmp / f"f{n:03d}.svg").write_text(svg)
+        subprocess.run(["rsvg-convert", "-w", str(width), "-h", str(height), str(tmp / f"f{n:03d}.svg"),
+                        "-o", str(tmp / f"f{n:03d}.png")], check=True)
+        frames.append((f"f{n:03d}.png", dur))
+
+    def zoom(img: str, a: tuple[float, ...], b: tuple[float, ...], seconds: float) -> None:
+        steps = max(2, round(seconds * FPS))
+        for i in range(1, steps + 1):
+            t = ease(i / steps)
+            frame(img, tuple(x + (y - x) * t for x, y in zip(a, b)), False, 1 / FPS)
+
+    frame("q.png", full, False, 1.6)       # la pregunta
+    frame("q.png", full, True, 0.8)        # se pulsa el atajo
+    frame("a.png", full, False, 0.9)       # aparece la respuesta
+    zoom("a.png", full, focus, 0.8)        # zoom a la cápsula
+    frames[-1] = (frames[-1][0], 2.2)      # se lee
+    zoom("a.png", focus, full, 0.6)        # vuelta
+    frame("a.png", full, True, 0.8)        # se pulsa otra vez
+    frame("q.png", full, False, 1.2)       # oculta
+
+    lst = tmp / "frames.txt"
+    lst.write_text("".join(f"file '{f}'\nduration {d:.3f}\n" for f, d in frames) + f"file '{frames[-1][0]}'\n")
+    base = ["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lst)]
+    subprocess.run(base + ["-filter_complex", f"fps={FPS},split[a][b];[a]palettegen=max_colors=200:stats_mode=diff[p];"
+                           "[b][p]paletteuse=dither=sierra2_4a:diff_mode=rectangle", "-loop", "0", str(gif)], check=True)
+    if mp4:
+        subprocess.run(base + ["-vf", f"fps=30,scale={width}:-2:flags=lanczos,format=yuv420p", "-c:v", "libx264",
+                               "-crf", "20", "-preset", "slow", "-movflags", "+faststart", str(mp4)], check=True)
+    shutil.rmtree(tmp)
 
 
 if __name__ == "__main__":
-    a = sys.argv[1:]
-    build(Path(a[0]), Path(a[1]), Path(a[2]), int(a[3]) if len(a) > 3 else 960, a[4] if len(a) > 4 else "⌘ ⇧ Espacio")
-    print("ok", a[2], Path(a[2]).stat().st_size, "B")
+    ap = argparse.ArgumentParser()
+    ap.add_argument("question", type=Path)
+    ap.add_argument("answer", type=Path)
+    ap.add_argument("gif", type=Path)
+    ap.add_argument("--mp4", type=Path)
+    ap.add_argument("--width", type=int, default=960)
+    ap.add_argument("--keys", default="⌘ ⇧ Espacio")
+    ap.add_argument("--focus", help="x,y,w,h")
+    a = ap.parse_args()
+    f = tuple(float(v) for v in a.focus.split(",")) if a.focus else None
+    build(a.question, a.answer, a.gif, a.mp4, a.width, a.keys.split(), f)  # type: ignore[arg-type]
+    print("ok", a.gif, a.gif.stat().st_size, "B", *([a.mp4, a.mp4.stat().st_size, "B"] if a.mp4 else []))
