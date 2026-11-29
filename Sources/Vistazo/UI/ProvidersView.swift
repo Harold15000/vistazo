@@ -37,7 +37,7 @@ enum ProviderProbe {
     }
 
     /// Lanza un trabajo completo con `engine` y llama a `done` en el hilo principal (también si vence `timeout`).
-    static func run(engine: Engine, choiceID: String, image: Data, deep: Bool, timeout: Double = 60,
+    static func run(engine: Engine, choiceID: String, image: Data, deep: Bool, timeout: Double = 60, prefix: String = "",
                     onText: ((String) -> Void)? = nil, done: @escaping (Outcome) -> Void) {
         let t0 = Date()
         var first: Date?
@@ -71,7 +71,7 @@ enum ProviderProbe {
                          firstMs: ms(first), totalMs: ms(Date()), warm: warm))
         }
         let task = deep ? "Resuélvelo y explica brevemente el porqué." : "Resuelve."
-        job.send(image: image, prompt: task)
+        job.send(image: image, prompt: prefix + task)
     }
 }
 
@@ -390,9 +390,9 @@ enum ProviderCommands {
         return 0
     }
 
-    /// `--ask <choiceID> <imagen|test|demo> [deep] [warm]`
+    /// `--ask <choiceID> <imagen|test|demo> [deep] [warm] [kb]` (kb: con la base de conocimiento, como la app)
     static func ask(_ a: [String]) -> Int32 {
-        guard a.count >= 2 else { print("uso: --ask <proveedor:modelo> <imagen.png|test|demo> [deep] [warm]"); return 2 }
+        guard a.count >= 2 else { print("uso: --ask <proveedor:modelo> <imagen.png|test|demo> [deep] [warm] [kb]"); return 2 }
         let choice = a[0]
         let deep = a.contains("deep")
         let img: Data
@@ -410,9 +410,19 @@ enum ProviderCommands {
             spin(6)
         }
         let c = Catalog.find(choice)
+        var prefix = ""
+        if a.contains("kb") {
+            if let kb = KnowledgeCommands.context(for: img) {
+                prefix = kb.block + "\n"
+                print("kb=\(kb.count) \(kb.mode) ocr=\(kb.ocrMs)ms [\(kb.sources.joined(separator: " | "))]")
+            } else {
+                print("kb=0")
+            }
+        }
         print("→ \(c.label) [\(c.id)]\(deep ? " a fondo" : "") imagen \(img.count / 1024) KB")
         var out: ProviderProbe.Outcome?
-        ProviderProbe.run(engine: engine, choiceID: choice, image: img, deep: deep, timeout: deep ? 120 : 60) { out = $0 }
+        ProviderProbe.run(engine: engine, choiceID: choice, image: img, deep: deep, timeout: deep ? 120 : 60,
+                          prefix: prefix) { out = $0 }
         while out == nil { spin(0.05) }
         engine.shutdown()
         guard let o = out else { return 1 }

@@ -295,18 +295,24 @@ final class Knowledge: ObservableObject {
         guard s.kbEnabled, !idx.chunks.isEmpty else { return nil }
         let topK = max(1, s.kbTopK), maxChars = max(1000, s.kbMaxChars), fullMax = s.kbFullMax
         return await Task.detached(priority: .userInitiated) { () -> KBContext? in
-            if idx.chars <= fullMax {
-                return KBContext(block: Knowledge.format(idx.chunks), count: idx.chunks.count, ocrMs: 0, mode: "todo")
-            }
-            let t0 = Date()
-            let screenText = Knowledge.ocr(jpeg)
-            let ms = Int(Date().timeIntervalSince(t0) * 1000)
-            guard screenText.count >= 12 else { return nil }
-            let hits = Knowledge.search(idx, query: screenText, topK: topK, maxChars: maxChars)
-            guard !hits.isEmpty else { return nil }
-            return KBContext(block: Knowledge.format(hits), count: hits.count, ocrMs: ms, mode: "búsqueda",
-                             sources: hits.map { String($0.source.prefix(40)) })
+            Knowledge.contextNow(idx, jpeg: jpeg, topK: topK, maxChars: maxChars, fullMax: fullMax)
         }.value
+    }
+
+    /// El cálculo de `context(for:)` sin estado compartido (también lo usa `--ask … kb`).
+    nonisolated static func contextNow(_ idx: KBIndex, jpeg: Data, topK: Int, maxChars: Int, fullMax: Int) -> KBContext? {
+        guard !idx.chunks.isEmpty else { return nil }
+        if idx.chars <= fullMax {
+            return KBContext(block: Knowledge.format(idx.chunks), count: idx.chunks.count, ocrMs: 0, mode: "todo")
+        }
+        let t0 = Date()
+        let screenText = Knowledge.ocr(jpeg)
+        let ms = Int(Date().timeIntervalSince(t0) * 1000)
+        guard screenText.count >= 12 else { return nil }
+        let hits = Knowledge.search(idx, query: screenText, topK: topK, maxChars: maxChars)
+        guard !hits.isEmpty else { return nil }
+        return KBContext(block: Knowledge.format(hits), count: hits.count, ocrMs: ms, mode: "búsqueda",
+                         sources: hits.map { String($0.source.prefix(40)) })
     }
 
     /// «Probar búsqueda» de Ajustes: lo que se mandaría para un texto, con puntuación.

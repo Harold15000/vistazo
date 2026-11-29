@@ -107,6 +107,15 @@ enum KnowledgeCommands {
         return 0
     }
 
+    /// Extractos para una imagen, igual que en la app (`--ask … kb`): OCR de la captura + búsqueda en las colecciones activas.
+    static func context(for jpeg: Data) -> KBContext? {
+        let s = Settings.shared
+        guard s.kbEnabled else { return nil }
+        let (idx, _) = scanAll()
+        return Knowledge.contextNow(idx, jpeg: jpeg, topK: max(1, s.kbTopK), maxChars: max(1000, s.kbMaxChars),
+                                    fullMax: s.kbFullMax)
+    }
+
     /// `--kb-seed <carpeta>`: como seedFromBundle, con la carpeta que se le diga (pruebas).
     static func seed(_ a: [String]) -> Int32 {
         let dir = a.first.map { URL(fileURLWithPath: $0) } ?? Knowledge.bundleSeed
