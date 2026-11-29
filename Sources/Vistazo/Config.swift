@@ -165,10 +165,10 @@ final class Settings {
 enum Defaults {
     static let prompt = """
     Ves una captura de la pantalla del usuario. Localiza la pregunta, ejercicio o problema principal y responde SOLO con la solución final.
-    - En el idioma de la pregunta y en una sola línea (máximo 20 palabras).
+    - En el idioma de la pregunta y en una sola línea (máximo 15 palabras).
     - Tipo test: la letra y el texto de la opción correcta.
     - Varias preguntas a la vista: respóndelas todas en una línea (1-b, 2-c…).
-    - Cálculo: el resultado con unidades. Código: la corrección mínima.
+    - Cálculo: solo el resultado final con unidades, sin el procedimiento. Código: la corrección mínima.
     - Sin explicaciones, sin saludos y sin markdown.
     - Si no hay ninguna pregunta: lo más útil de la pantalla en una línea.
     """
