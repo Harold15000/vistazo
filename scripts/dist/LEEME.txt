@@ -1,0 +1,31 @@
+VISTAZO — instalación (no hace falta terminal)
+
+1) Arrastra "Vistazo" a la carpeta "Aplicaciones" de esta ventana.
+
+2) En Aplicaciones, haz CLIC DERECHO sobre Vistazo → "Abrir" → "Abrir".
+   (Solo la primera vez. Sale un aviso porque la app no viene de la App Store.)
+
+3) Te pedirá permiso para ver la pantalla. Ve a:
+   Ajustes del sistema → Privacidad y seguridad → Grabación de pantalla y audio
+   y activa "Vistazo". Si te pregunta, elige "Salir y volver a abrir".
+
+Ya está. Vistazo se queda arrancado (sin icono en el Dock) y se abre solo al encender el Mac.
+
+
+CÓMO SE USA
+- Deja la pregunta en la ventana que tengas delante.
+- Pulsa  ⌘ + ⇧ + Espacio  → la respuesta sale abajo a la derecha.
+- Vuelve a pulsar  ⌘ + ⇧ + Espacio  → se oculta.
+
+Otros atajos:
+  ⌃⌘⇧Espacio   respuesta con explicación
+  ⌥⌘⇧Espacio   rodear con el ratón solo una zona
+  ⌃⌘⇧C         copiar la última respuesta
+  ⌃⌘⇧M         cambiar de modelo
+  ⌃⌘⇧V         mostrar/ocultar el icono del ojo (menú de ajustes)
+
+
+IMPORTANTE — hace falta una de estas dos cosas instalada en el Mac:
+- Claude Code (el comando "claude") con una cuenta de Claude con suscripción, o
+- la app de ChatGPT con la sesión iniciada (ChatGPT de pago).
+Sin ninguna de las dos, Vistazo no puede responder.

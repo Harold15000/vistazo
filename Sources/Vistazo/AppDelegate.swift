@@ -18,7 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var gen = 0
     var askedPermission = false
     var lockFD: Int32 = -1
-    let version = "0.1.1"
+    let version = "0.1.2"
 
     // MARK: - Arranque
 
@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             watchPermission()
         }
         engine.prewarm()
+        ensureAutostart()
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake),
                                                           name: NSWorkspace.didWakeNotification, object: nil)
         Log.w("arranque v\(version) modelo=\(Settings.shared.model) claude=\(Paths.claude() ?? "no") "
@@ -65,6 +66,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc func didWake() {
         engine.prewarm(force: true)
+    }
+
+    /// Instalación sin terminal: si no hay LaunchAgent y la app corre desde Aplicaciones, se registra sola para
+    /// arrancar con el Mac. Si ya hay uno (instalación de desarrollo o ya hecho), no lo toca.
+    private func ensureAutostart() {
+        let fm = FileManager.default
+        let plist = Paths.home.appendingPathComponent("Library/LaunchAgents/com.nexus.vistazo.plist")
+        guard !fm.fileExists(atPath: plist.path) else { return }
+        let exe = Bundle.main.executablePath ?? ""
+        let apps = ["/Applications/", Paths.home.path + "/Applications/"]
+        guard apps.contains(where: { exe.hasPrefix($0) }) else { return }
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+        <key>Label</key><string>com.nexus.vistazo</string>
+        <key>ProgramArguments</key><array><string>\(exe)</string></array>
+        <key>RunAtLoad</key><true/>
+        <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+        <key>ProcessType</key><string>Interactive</string>
+        <key>LimitLoadToSessionType</key><string>Aqua</string>
+        <key>ThrottleInterval</key><integer>5</integer>
+        </dict></plist>
+        """
+        do {
+            try fm.createDirectory(at: plist.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try xml.write(to: plist, atomically: true, encoding: .utf8)
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
+            p.arguments = ["bootstrap", "gui/\(getuid())", plist.path]
+            try? p.run()
+            Log.w("autostart instalado → \(plist.path)")
+        } catch {
+            Log.w("no pude instalar el autostart: \(error)")
+        }
     }
 
     private func registerHotKeys() {
@@ -211,8 +247,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.lastAnswer = t
                 self.overlay.show(t.isEmpty ? "—" : t, on: shot.screen)
                 self.overlay.scheduleAutoHide()
+                let warm = self.engine.lastWasWarm ? "precalentado(\(Int(self.engine.lastWarmAge))s)" : "frío"
                 var line = "ok \(job.label)\(deep ? " a fondo" : "") captura=\(shot.ms)ms "
-                    + "\(Int(shot.size.width))x\(Int(shot.size.height)) \(shot.jpeg.count / 1024)KB "
+                    + "\(Int(shot.size.width))x\(Int(shot.size.height)) \(shot.jpeg.count / 1024)KB \(warm) "
                     + "primera=\(ms(first))ms total=\(ms(Date()))ms"
                 if test || s.logAnswers { line += " «\(t)»" }
                 Log.w(line)

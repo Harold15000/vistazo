@@ -361,6 +361,8 @@ final class CodexJob: Job {
 @MainActor
 final class Engine {
     private(set) var active: Job?
+    private(set) var lastWasWarm = false
+    private(set) var lastWarmAge = 0.0
     private var warm: ClaudeJob?
     private var timer: Timer?
 
@@ -398,6 +400,7 @@ final class Engine {
         let sys = s.systemPrompt(deep: deep)
         if c.provider == "codex" {
             guard let path = Paths.codex() else { throw VError(short: "no encuentro ChatGPT en este Mac") }
+            lastWasWarm = false
             let j = CodexJob(path: path, model: c.model, effort: deep ? "medium" : "low", system: sys)
             active = j
             return j
@@ -407,10 +410,14 @@ final class Engine {
         let effort = deep ? s.deepEffort : s.effort
         let key = ClaudeJob.key(m, effort, sys)
         if let w = warm, w.alive, w.key == key {
+            lastWasWarm = true
+            lastWarmAge = Date().timeIntervalSince(w.created)
             warm = nil
             active = w
             return w
         }
+        lastWasWarm = false
+        lastWarmAge = 0
         let j = try ClaudeJob(path: path, model: m, effort: effort, system: sys, fallback: s.fallback)
         active = j
         return j
