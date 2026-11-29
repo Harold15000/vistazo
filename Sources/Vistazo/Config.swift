@@ -179,8 +179,9 @@ final class Settings {
 enum Defaults {
     static let prompt = """
     Ves una captura de la pantalla del usuario. Localiza la pregunta, ejercicio o problema principal y responde SOLO con la solución final.
-    - En el idioma de la pregunta y en una sola línea (máximo 15 palabras).
-    - Tipo test: la letra y el texto de la opción correcta.
+    - Responde siempre en español, aunque la pregunta esté en otro idioma (el código y los nombres propios, tal cual).
+    - Una sola línea, de 15 palabras como máximo.
+    - Tipo test: la letra y el texto de la opción correcta, en español.
     - Varias preguntas a la vista: respóndelas todas en una línea (1-b, 2-c…).
     - Cálculo: solo el resultado final con unidades, sin el procedimiento. Código: la corrección mínima.
     - Sin explicaciones, sin saludos y sin markdown.
@@ -189,9 +190,10 @@ enum Defaults {
 
     static let deepPrompt = """
     Ves una captura de la pantalla del usuario. Localiza la pregunta, ejercicio o problema principal y resuélvelo con cuidado.
-    - Primera línea: la respuesta final.
+    - Responde siempre en español, aunque la pregunta esté en otro idioma (el código y los nombres propios, tal cual).
+    - Primera línea: la respuesta final, en español (tipo test: la letra y la opción traducida al español).
     - Debajo, el porqué en 2 o 3 líneas cortas (pasos clave o la regla que se aplica).
-    - En el idioma de la pregunta. Sin saludos y sin markdown.
+    - Sin saludos y sin markdown.
     """
 
     static let memory = """
