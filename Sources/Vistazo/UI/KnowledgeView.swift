@@ -43,6 +43,10 @@ struct KnowledgeSettingsView: View {
                 Spacer()
                 Text(kb.previewSummary ?? kb.summary).font(.callout).foregroundStyle(.secondary)
             }
+            Text("Crea una colección por asignatura y arrastra tus PDF, PowerPoint o Word; Vistazo usa solo las colecciones activadas.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 0) {
                 collectionsPane.frame(width: 180)
                 Divider()

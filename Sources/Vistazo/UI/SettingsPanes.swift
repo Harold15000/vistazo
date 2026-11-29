@@ -22,13 +22,7 @@ struct GeneralPane: View {
                 .controlSize(.large)
             }
             Section("Inicio") {
-                Toggle("Abrir al iniciar sesión", isOn: Binding(
-                    get: { Autostart.isInstalled },
-                    set: { on in
-                        store.objectWillChange.send()
-                        if on { Autostart.install() } else { Autostart.remove() }
-                        store.commit()
-                    }))
+                Toggle("Abrir al iniciar sesión", isOn: Binding(get: { store.autostartOn }, set: { store.setAutostart($0) }))
                 VStack(alignment: .leading, spacing: 2) {
                     Toggle("Mostrar icono en la barra de menús", isOn: store.bind(\.menuIcon))
                     let k = HotKeys.displayName(for: "icon")
@@ -170,6 +164,11 @@ struct AppearancePane: View {
                     Text("A los 20 s").tag(20.0)
                     Text("A los 45 s").tag(45.0)
                 }
+            } footer: {
+                Text("«Ver ejemplo» enseña la cápsula de verdad en tu pantalla, con estos valores.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .formStyle(.grouped)

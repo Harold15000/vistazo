@@ -152,6 +152,22 @@ final class Overlay {
     }
 
     private func set(_ text: String, on screen: NSScreen, dim: Bool, error: Bool = false) {
+        let fs = Overlay.layout(label, in: view, text: text, padding: NSSize(width: padX, height: padY), dim: dim, error: error)
+        let o = Overlay.origin(for: fs, in: screen.visibleFrame, corner: Settings.shared.corner)
+        panel.setFrame(NSRect(origin: o, size: fs), display: true)
+        view.frame = NSRect(origin: .zero, size: fs)
+        view.needsDisplay = true
+    }
+}
+
+// MARK: - Aspecto compartido y dibujo sin pantalla
+
+extension Overlay {
+    /// Pone `text` en la etiqueta con el estilo de la cápsula (letra, opacidad y sombra de Ajustes), la coloca dentro de
+    /// `view` y devuelve el tamaño de la cápsula. Lo usan la cápsula de pantalla y las fotos (`render`).
+    @discardableResult
+    static func layout(_ label: NSTextField, in view: CapsuleView, text: String, padding: NSSize,
+                       dim: Bool, error: Bool) -> NSSize {
         let s = Settings.shared
         var alpha = CGFloat(s.textOpacity)
         if dim { alpha *= 0.7 }
@@ -173,19 +189,63 @@ final class Overlay {
         let need = label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: maxW, height: 10_000))
             ?? NSSize(width: 40, height: 16)
         let w = ceil(min(maxW, need.width)), h = ceil(need.height)
-        label.frame = NSRect(x: padX, y: padY, width: w, height: h)
-        let fs = NSSize(width: w + padX * 2, height: h + padY * 2)
-        let vf = screen.visibleFrame
-        let m: CGFloat = 12
-        var o = NSPoint(x: vf.maxX - fs.width - m, y: vf.minY + m)
-        switch s.corner {
-        case "bottomLeft": o = NSPoint(x: vf.minX + m, y: vf.minY + m)
-        case "topRight": o = NSPoint(x: vf.maxX - fs.width - m, y: vf.maxY - fs.height - m)
-        case "topLeft": o = NSPoint(x: vf.minX + m, y: vf.maxY - fs.height - m)
-        default: break
-        }
-        panel.setFrame(NSRect(origin: o, size: fs), display: true)
+        label.frame = NSRect(x: padding.width, y: padding.height, width: w, height: h)
+        let fs = NSSize(width: w + padding.width * 2, height: h + padding.height * 2)
         view.frame = NSRect(origin: .zero, size: fs)
         view.needsDisplay = true
+        return fs
+    }
+
+    /// Esquina de la cápsula dentro de `vf` (coordenadas de Cocoa, origen abajo a la izquierda), a 12 pt del borde.
+    static func origin(for fs: NSSize, in vf: NSRect, corner: String) -> NSPoint {
+        let m: CGFloat = 12
+        switch corner {
+        case "bottomLeft": return NSPoint(x: vf.minX + m, y: vf.minY + m)
+        case "topRight": return NSPoint(x: vf.maxX - fs.width - m, y: vf.maxY - fs.height - m)
+        case "topLeft": return NSPoint(x: vf.minX + m, y: vf.maxY - fs.height - m)
+        default: return NSPoint(x: vf.maxX - fs.width - m, y: vf.minY + m)
+        }
+    }
+
+    /// Pinta la cápsula de verdad con `text` sobre `background`, como si el fondo fuera una pantalla de ese tamaño en puntos
+    /// (esquina, letra, opacidad y ancho de Ajustes), a `scale` píxeles por punto. No abre ni enseña ninguna ventana.
+    /// Con `text` vacío pinta solo el fondo, al mismo tamaño (para superponer fotogramas píxel a píxel).
+    static func render(_ text: String, over background: NSImage, scale: CGFloat = 2) -> NSBitmapImageRep? {
+        let size = background.size
+        func bitmap(_ s: NSSize) -> NSBitmapImageRep? {
+            let r = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int((s.width * scale).rounded(.up)),
+                                     pixelsHigh: Int((s.height * scale).rounded(.up)), bitsPerSample: 8, samplesPerPixel: 4,
+                                     hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+            r?.size = s
+            return r
+        }
+        var capsule: (NSImage, NSRect)?
+        if !text.isEmpty {
+            let view = CapsuleView(frame: NSRect(x: 0, y: 0, width: 60, height: 22))
+            view.fill = NSColor.black.withAlphaComponent(CGFloat(Settings.shared.opacity))
+            let label = NSTextField(wrappingLabelWithString: "")
+            label.isEditable = false
+            label.isSelectable = false
+            label.isBordered = false
+            label.drawsBackground = false
+            label.maximumNumberOfLines = 0
+            label.lineBreakMode = .byWordWrapping
+            view.addSubview(label)
+            let fs = layout(label, in: view, text: text, padding: NSSize(width: 9, height: 5), dim: false, error: false)
+            guard let rep = bitmap(fs) else { return nil }
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let img = NSImage(size: fs)
+            img.addRepresentation(rep)
+            let o = origin(for: fs, in: NSRect(origin: .zero, size: size), corner: Settings.shared.corner)
+            capsule = (img, NSRect(origin: o, size: fs))
+        }
+        guard let out = bitmap(size), let ctx = NSGraphicsContext(bitmapImageRep: out) else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = ctx
+        background.draw(in: NSRect(origin: .zero, size: size))
+        if let c = capsule { c.0.draw(in: c.1, from: .zero, operation: .sourceOver, fraction: 1) }
+        ctx.flushGraphics()
+        NSGraphicsContext.restoreGraphicsState()
+        return out
     }
 }

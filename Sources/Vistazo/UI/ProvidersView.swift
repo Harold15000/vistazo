@@ -79,39 +79,25 @@ enum ProviderProbe {
 
 @MainActor
 final class ProvidersModel: ObservableObject {
-    @Published var status: [ProviderKind: ProviderStatus] = [:]
-    @Published var checking: Set<ProviderKind> = []
     @Published var testing: Set<ProviderKind> = []
     @Published var tests: [ProviderKind: String] = [:]
     @Published var model = Settings.shared.model
     @Published var deepModel = Settings.shared.deepModel
     @Published var fallback = Settings.shared.fallback
     private lazy var engine = Engine(prewarming: false)
+    private var center: ProviderStatusCenter { ProviderStatusCenter.shared }
 
     init(preloaded: [ProviderKind: ProviderStatus]? = nil) {
-        if let preloaded { status = preloaded }
-        else { for k in ProviderKind.allCases { if let c = ProviderRegistry.cached(k) { status[k] = c } } }
+        if let preloaded { ProviderStatusCenter.shared.preload(preloaded) }
     }
 
-    func refresh(force: Bool = false) {
-        for k in ProviderKind.allCases where !checking.contains(k) {
-            checking.insert(k)
-            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-                let st = ProviderRegistry.status(k, force: force)
-                DispatchQueue.main.async {
-                    guard let self else { return }
-                    self.status[k] = st
-                    self.checking.remove(k)
-                }
-            }
-        }
-    }
+    func refresh(force: Bool = false) { center.refresh(force: force) }
 
     /// Modelos elegibles agrupados por proveedor: solo los instalados y sin «sin sesión» comprobado.
     var groups: [(ProviderKind, [ModelChoice])] {
         ProviderKind.allCases.compactMap { k in
             if k != .claude, k.binary() == nil { return nil }
-            if k != .claude, let st = status[k], st.session == .disconnected { return nil }
+            if k != .claude, let st = center.status[k], st.session == .disconnected { return nil }
             return (k, Catalog.models(k))
         }
     }
@@ -141,7 +127,7 @@ final class ProvidersModel: ObservableObject {
                 self.tests[k] = "«\(t)» · \(String(format: "%.1f", Double(o.totalMs) / 1000)) s"
             case .failure(let e):
                 self.tests[k] = "Error: \(e.short)"
-                if e.short.hasPrefix("sin sesión") { self.refresh(force: true) }
+                if e.short.hasPrefix("sin sesión") { self.center.refresh(k, force: true) }
             }
         }
     }
@@ -159,6 +145,8 @@ extension Engine {
 
 struct ProvidersSettingsView: View {
     @StateObject private var m: ProvidersModel
+    @ObservedObject private var center = ProviderStatusCenter.shared
+    @ObservedObject private var store = SettingsStore.shared
 
     init() { _m = StateObject(wrappedValue: ProvidersModel()) }
     init(model: ProvidersModel) { _m = StateObject(wrappedValue: model) }
@@ -178,17 +166,31 @@ struct ProvidersSettingsView: View {
                     }
                     .buttonStyle(.borderless)
                     .controlSize(.small)
-                    .disabled(!m.checking.isEmpty)
+                    .disabled(!center.checking.isEmpty)
                 }
             } footer: {
-                Text("Cada uno usa su app oficial con tu suscripción, sin claves. Instalar y Conectar abren Terminal.")
+                Text("Cada uno usa su app oficial con tu suscripción, sin claves de API. Instalar y Conectar abren Terminal; "
+                     + "al terminar, Vistazo lo detecta solo.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Section("Modelos") {
+            Section {
                 modelPicker("Modelo por defecto", $m.model)
                 modelPicker("Modelo a fondo", $m.deepModel)
                 fallbackPicker
+            } header: {
+                Text("Modelos")
+            } footer: {
+                if let k = center.unavailable(m.model) ?? center.unavailable(m.deepModel) {
+                    Label("\(k.name) no está conectado: elige un modelo de un proveedor conectado o conéctalo arriba.",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
         }
         .formStyle(.grouped)
@@ -198,84 +200,132 @@ struct ProvidersSettingsView: View {
         .onChange(of: m.fallback) { m.save() }
     }
 
-    private func color(_ k: ProviderKind) -> Color {
-        switch k {
-        case .claude: return Color(red: 0.80, green: 0.47, blue: 0.33)
-        case .codex: return Color(red: 0.06, green: 0.64, blue: 0.50)
-        case .agy: return Color(red: 0.26, green: 0.52, blue: 0.96)
-        case .grok: return Color(white: 0.15)
+    @ViewBuilder
+    private func row(_ k: ProviderKind) -> some View {
+        let st = center.status[k]
+        let open = store.openGuides.contains(k)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                ProviderIcon(kind: k, size: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(k.name).font(.body.weight(.medium))
+                    statusLine(k, st)
+                    if let t = m.tests[k], !open {
+                        Text(t).font(.caption).foregroundStyle(t.hasPrefix("Error") ? Color.red : Color.secondary).lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 8)
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        if open { store.openGuides.remove(k) } else { store.openGuides.insert(k) }
+                    }
+                } label: {
+                    HStack(spacing: 3) {
+                        Text("Cómo conectar")
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8, weight: .bold))
+                            .rotationEffect(.degrees(open ? 180 : 0))
+                    }
+                }
+                .buttonStyle(.link)
+                .font(.subheadline)
+                .help(open ? "Ocultar los pasos" : "Pasos para conectar \(k.name), con un botón en cada uno")
+                primary(k, st)
+                    .frame(width: 84, alignment: .trailing)
+            }
+            if open {
+                ProviderGuideView(kind: k, model: m)
+                    .padding(.leading, 38)
+                    .padding(.top, 12)
+                    .padding(.bottom, 4)
+            }
+        }
+        .contextMenu {
+            Button("Instalar o actualizar") { center.install(k) }
+            Button("Conectar otra cuenta") { center.connect(k) }
+            if let p = st?.path { Button("Mostrar en el Finder") { NSWorkspace.shared.selectFile(p, inFileViewerRootedAtPath: "") } }
         }
     }
 
-    private func logo(_ k: ProviderKind) -> some View {
-        RoundedRectangle(cornerRadius: 7, style: .continuous)
-            .fill(color(k).gradient)
-            .frame(width: 24, height: 24)
-            .overlay(Text(String(k.name.prefix(1))).font(.system(size: 12, weight: .semibold)).foregroundStyle(.white))
+    /// El botón que toca según el estado: Instalar, Conectar o Probar.
+    @ViewBuilder
+    private func primary(_ k: ProviderKind, _ st: ProviderStatus?) -> some View {
+        if let st {
+            if !st.installed {
+                Button("Instalar") { center.install(k) }
+                    .buttonStyle(.borderedProminent)
+                    .help("Abre Terminal con el instalador oficial")
+            } else if st.session == .disconnected {
+                Button("Conectar") { center.connect(k) }
+                    .buttonStyle(.borderedProminent)
+                    .help("Abre Terminal y el navegador para iniciar sesión")
+            } else {
+                Button("Probar") { m.probe(k) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(m.testing.contains(k))
+                    .help("Resuelve una pregunta de prueba con \(k.name)")
+            }
+        } else {
+            ProgressView().controlSize(.small)
+        }
     }
 
     @ViewBuilder
-    private func row(_ k: ProviderKind) -> some View {
-        let st = m.status[k]
-        HStack(spacing: 10) {
-            logo(k)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(k.name).font(.body.weight(.medium))
-                if let t = m.tests[k] {
-                    Text(t).font(.caption).foregroundStyle(t.hasPrefix("Error") ? Color.red : Color.secondary).lineLimit(1)
-                } else {
-                    Text(k.company).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
+    private func statusLine(_ k: ProviderKind, _ st: ProviderStatus?) -> some View {
+        if let g = center.watching[k] {
+            HStack(spacing: 5) {
+                ProgressView().controlSize(.mini)
+                Text(g == .install ? "Esperando a que termine la instalación…" : "Esperando a que inicies sesión…")
+                    .lineLimit(1)
             }
-            Spacer(minLength: 8)
-            statusLabel(st, checking: m.checking.contains(k))
-            HStack(spacing: 6) {
-                if let st, !st.installed {
-                    Button("Instalar") { ProviderRegistry.install(k) }
-                } else if let st {
-                    if st.session != .connected { Button("Conectar") { ProviderRegistry.connect(k) } }
-                    if st.session != .disconnected {
-                        Button("Probar") { m.probe(k) }.disabled(m.testing.contains(k))
-                    }
-                }
-            }
-            .controlSize(.small)
-            .frame(minWidth: 70, alignment: .trailing)
-        }
-        .contextMenu {
-            Button("Instalar o actualizar") { ProviderRegistry.install(k) }
-            Button("Conectar otra cuenta") { ProviderRegistry.connect(k) }
-            if let p = st?.path { Button("Mostrar en el Finder") { NSWorkspace.shared.selectFile(p, inFileViewerRootedAtPath: "") } }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        } else {
+            statusLabel(st, checking: center.checking.contains(k))
         }
     }
 
     private func statusLabel(_ st: ProviderStatus?, checking: Bool) -> some View {
         let (txt, c): (String, Color) = {
             guard let st else { return (checking ? "Comprobando…" : "—", .secondary) }
-            guard let path = st.path else { return ("No instalado", .secondary) }
+            guard st.installed else { return ("No instalado", .secondary) }
             let v = st.version.isEmpty ? "" : " · " + st.version.split(separator: "-").first.map(String.init)!
             switch st.session {
-            case .connected:
-                let extra = st.kind == .codex ? " · " + st.kind.variant(path) : ""
-                return ("Conectado" + v + extra, .green)
+            case .connected: return ("Conectado" + v, .green)
             case .disconnected: return ("Sin sesión" + v, .orange)
-            case .unknown: return ("Instalado" + v, .secondary)
+            case .unknown: return ("Instalado" + v + (st.detail.isEmpty ? "" : " · " + st.detail), .secondary)
             }
+        }()
+        // La ruta y la variante (p. ej. el codex de ChatGPT.app), al dejar el ratón encima.
+        let location: String = {
+            guard let st, let p = st.path else { return "" }
+            let v = st.kind.variant(p)
+            return v.isEmpty ? p : "\(st.kind.cliName) \(v) · \(p)"
         }()
         return HStack(spacing: 5) {
             Circle().fill(c).frame(width: 7, height: 7)
-            Text(txt).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(txt).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        }
+        .help(location)
+    }
+
+    /// Opción de un selector de modelo con el icono de su proveedor (14 pt).
+    private func choice(_ text: String, provider: String) -> some View {
+        Label {
+            Text(text)
+        } icon: {
+            if let img = ProviderIcons.image(provider, size: 14) { Image(nsImage: img) }
         }
     }
 
     private func modelPicker(_ title: String, _ sel: Binding<String>) -> some View {
         Picker(title, selection: sel) {
             if !m.groups.flatMap({ $0.1 }).contains(where: { $0.id == sel.wrappedValue }) {
-                Text(m.label(sel.wrappedValue)).tag(sel.wrappedValue)
+                choice(m.label(sel.wrappedValue), provider: Catalog.find(sel.wrappedValue).provider).tag(sel.wrappedValue)
             }
             ForEach(m.groups, id: \.0) { g in
                 Section(g.0.name) {
-                    ForEach(g.1, id: \.id) { c in Text(c.label).tag(c.id) }
+                    ForEach(g.1, id: \.id) { c in choice(c.label, provider: c.provider).tag(c.id) }
                 }
             }
         }
@@ -287,7 +337,7 @@ struct ProvidersSettingsView: View {
             ForEach(m.groups, id: \.0) { g in
                 Section(g.0.name) {
                     // Los de Claude se guardan como alias ("sonnet"), igual que antes: Claude los usa con --fallback-model.
-                    ForEach(g.1, id: \.id) { c in Text(c.label).tag(c.provider == "claude" ? c.model : c.id) }
+                    ForEach(g.1, id: \.id) { c in choice(c.label, provider: c.provider).tag(c.provider == "claude" ? c.model : c.id) }
                 }
             }
         }
@@ -302,6 +352,7 @@ enum ProviderCommands {
         "providers": { _ in providers() },
         "ask": { a in ask(a) },
         "render-providers": { a in render(a) },
+        "providers-watch": { a in watchTest(a) },
     ]
 
     /// Hace girar el bucle principal (también la cola main de GCD, que `RunLoop.run(until:)` no atiende sin fuentes).
@@ -339,13 +390,15 @@ enum ProviderCommands {
         return 0
     }
 
-    /// `--ask <choiceID> <imagen|test> [deep] [warm]`
+    /// `--ask <choiceID> <imagen|test|demo> [deep] [warm]`
     static func ask(_ a: [String]) -> Int32 {
-        guard a.count >= 2 else { print("uso: --ask <proveedor:modelo> <imagen.png|test> [deep] [warm]"); return 2 }
+        guard a.count >= 2 else { print("uso: --ask <proveedor:modelo> <imagen.png|test|demo> [deep] [warm]"); return 2 }
         let choice = a[0]
         let deep = a.contains("deep")
         let img: Data
-        if a[1] == "test" { img = ProviderProbe.testImage() } else {
+        if a[1] == "test" { img = ProviderProbe.testImage() }
+        else if a[1] == "demo" { img = DemoQuestion.jpeg() }   // la pregunta de ejemplo de Primeros pasos
+        else {
             guard let d = ProviderProbe.jpeg(from: URL(fileURLWithPath: a[1])) else { print("no puedo leer \(a[1])"); return 2 }
             img = d
         }
@@ -374,6 +427,31 @@ enum ProviderCommands {
             if !e.detail.isEmpty { print("  detalle: \(e.detail.prefix(300))") }
             return 1
         }
+    }
+
+    /// `--providers-watch <proveedor> [segundos]`: prueba el sondeo de después de Instalar/Conectar sin abrir Terminal.
+    /// Vigila hasta «Conectado» (cada 3 s, como mucho `segundos`) y enseña cada comprobación. Sale con 0 si paró solo.
+    static func watchTest(_ a: [String]) -> Int32 {
+        guard let k = a.first.flatMap(ProviderKind.parse) else { print("uso: --providers-watch <proveedor> [segundos]"); return 2 }
+        let secs = a.dropFirst().first.flatMap(Double.init) ?? 10
+        let center = ProviderStatusCenter.shared
+        ProviderStatusCenter.pollFor = secs
+        let t0 = Date()
+        func t() -> String { String(format: "%5.1f s", Date().timeIntervalSince(t0)) }
+        center.watch(k, for: .connect)
+        print("\(t())  vigilando \(k.name) hasta «Conectado» (cada \(Int(ProviderStatusCenter.pollEvery)) s, \(Int(secs)) s como mucho)")
+        var last: Date?
+        while center.watching[k] != nil, Date().timeIntervalSince(t0) < secs + 20 {
+            spin(0.1)
+            if let st = center.status[k], st.checked != last, !center.checking.contains(k) {
+                last = st.checked
+                print("\(t())  \(st.summary)")
+            }
+        }
+        spin(0.2)
+        let stopped = center.watching[k] == nil
+        print("\(t())  " + (stopped ? "deja de vigilar" : "FALLO: sigue vigilando"))
+        return stopped ? 0 : 1
     }
 
     /// `--render-providers <salida.png> [dark] [tests]`: pinta la pestaña a 2x con el estado real de este Mac.

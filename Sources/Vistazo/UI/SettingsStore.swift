@@ -35,6 +35,13 @@ final class SettingsStore: ObservableObject {
     @Published var recording: String?
     @Published var shortcutError: String?
     @Published var permission = Capture.hasPermission()
+    /// Guías «Cómo conectar» abiertas en Proveedores (se conservan al cambiar de pestaña).
+    @Published var openGuides: Set<ProviderKind> = []
+    /// Y, dentro de cada guía, el apartado «Si prefieres hacerlo a mano».
+    @Published var openManual: Set<ProviderKind> = []
+    /// Solo para las fotos del README (`--render-settings` con VISTAZO_RENDER_DEMO=1): se pinta el permiso concedido y el
+    /// arranque activado, sin tocar nada de verdad.
+    static var renderDemo = false
     /// Lo que haya que guardar antes de cerrar (p. ej. el texto del editor de instrucciones).
     var flushers: [String: () -> Void] = [:]
     private var monitor: Any?
@@ -67,8 +74,25 @@ final class SettingsStore: ObservableObject {
     }
 
     func refresh() {
-        permission = Capture.hasPermission()
+        permission = SettingsStore.renderDemo || Capture.hasPermission()
         objectWillChange.send()
+    }
+
+    /// Mira el permiso de grabación (Primeros pasos lo hace cada 2 s) y solo avisa si ha cambiado.
+    func recheckPermission() {
+        let p = SettingsStore.renderDemo || Capture.hasPermission()
+        if p != permission { permission = p }
+    }
+
+    // MARK: Abrir al iniciar sesión
+
+    var autostartOn: Bool { SettingsStore.renderDemo || Autostart.isInstalled }
+
+    func setAutostart(_ on: Bool) {
+        guard !SettingsStore.renderDemo else { return }
+        objectWillChange.send()
+        if on { Autostart.install() } else { Autostart.remove() }
+        commit()
     }
 
     func flush() {

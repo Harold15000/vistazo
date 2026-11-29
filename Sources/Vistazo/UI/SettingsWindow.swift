@@ -2,11 +2,12 @@ import AppKit
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, shortcuts, appearance, instructions, providers, knowledge, about
+    case start, general, shortcuts, appearance, instructions, providers, knowledge, about
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .start: "Primeros pasos"
         case .general: "General"
         case .shortcuts: "Atajos"
         case .appearance: "Apariencia"
@@ -19,6 +20,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .start: "checklist"
         case .general: "gearshape"
         case .shortcuts: "keyboard"
         case .appearance: "paintbrush"
@@ -33,7 +35,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     static func parse(_ s: String) -> SettingsTab? {
         let k = s.lowercased().folding(options: .diacriticInsensitive, locale: nil)
         return allCases.first { $0.rawValue == k || $0.title.lowercased().folding(options: .diacriticInsensitive, locale: nil) == k }
-            ?? (k == "acerca" ? .about : nil)
+            ?? (k == "acerca" ? .about : k == "primeros" || k == "inicio" ? .start : nil)
     }
 }
 
@@ -75,11 +77,16 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         SettingsStore.shared.refresh()
+        // Al volver de Terminal (instalar o iniciar sesión), el estado de los proveedores se pone al día solo.
+        let tab = SettingsStore.shared.tab
+        if tab == .start || tab == .providers { ProviderStatusCenter.shared.refresh() }
     }
 }
 
 struct SettingsRootView: View {
     @ObservedObject var store: SettingsStore
+    /// Alto de la ventana (solo cambia en `--render-settings --height`, para revisar contenido largo de una vez).
+    var height = SettingsWindow.size.height
 
     var body: some View {
         HStack(spacing: 0) {
@@ -88,7 +95,7 @@ struct SettingsRootView: View {
             pane
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: SettingsWindow.size.width, height: SettingsWindow.size.height)
+        .frame(width: SettingsWindow.size.width, height: height)
     }
 
     private var sidebar: some View {
@@ -122,6 +129,7 @@ struct SettingsRootView: View {
 
     @ViewBuilder private var pane: some View {
         switch store.tab {
+        case .start: StartPane(store: store)
         case .general: GeneralPane(store: store)
         case .shortcuts: ShortcutsPane(store: store)
         case .appearance: AppearancePane(store: store)
@@ -142,30 +150,81 @@ enum UICommands {
         "hotkey-selftest": { _ in HotKeys.selftest() ? 0 : 1 },
     ]
 
-    /// `--render-settings <pestaña|all> <salida.png|carpeta> [light|dark]`: pinta la ventana a PNG a 2x.
+    /// `--render-settings <pestaña|all> <salida.png|carpeta> [light|dark] [--wait N] [--expand <proveedor>]
+    /// [--manual <proveedor>] [--height N]`: pinta la ventana a PNG a 2x.
+    /// - `--wait N` (o VISTAZO_RENDER_WAIT=N): espera hasta N s a que se sepa el estado real de los proveedores (y se
+    ///   cargue el conocimiento) antes de pintar.
+    /// - `--expand claude`: abre su guía «Cómo conectar»; `--manual claude`, además, «Si prefieres hacerlo a mano».
+    /// - `--height N`: ventana más alta, para revisar de una vez el contenido largo.
+    /// - `--missing <proveedor|all>`: lo pinta como «No instalado» (para revisar cómo lo ve alguien que empieza).
+    /// - VISTAZO_RENDER_DEMO=1 (fotos del README): controles como en una ventana activa, permiso de grabación concedido
+    ///   y «Abrir al iniciar sesión» activado; solo en el dibujo, sin tocar nada de verdad.
     static func renderSettings(_ args: [String]) -> Int32 {
         guard args.count >= 2 else {
             print("uso: --render-settings <\(SettingsTab.allCases.map(\.rawValue).joined(separator: "|"))|all> "
-                  + "<salida.png o carpeta> [light|dark]")
+                  + "<salida.png o carpeta> [light|dark] [--wait N] [--expand <proveedor>] [--manual <proveedor>] [--height N] [--missing <proveedor|all>]")
             return 2
         }
         let tabs: [SettingsTab]
         if args[0] == "all" { tabs = SettingsTab.allCases }
         else if let t = SettingsTab.parse(args[0]) { tabs = [t] }
         else { print("pestaña desconocida: \(args[0])"); return 2 }
+        let env = ProcessInfo.processInfo.environment
+        var appearanceName: NSAppearance.Name?
+        var wait = Double(env["VISTAZO_RENDER_WAIT"] ?? "") ?? 0
+        var expand: Set<ProviderKind> = []
+        var manual: Set<ProviderKind> = []
+        var height = SettingsWindow.size.height
+        var missing: Set<ProviderKind> = []
+        var i = 2
+        while i < args.count {
+            let a = args[i]
+            switch a {
+            case "dark": appearanceName = .darkAqua
+            case "light": appearanceName = .aqua
+            case "--wait" where i + 1 < args.count: wait = Double(args[i + 1]) ?? wait; i += 1
+            case "--height" where i + 1 < args.count: height = Double(args[i + 1]).map { CGFloat($0) } ?? height; i += 1
+            case "--missing" where i + 1 < args.count:
+                if args[i + 1] == "all" { missing = Set(ProviderKind.allCases) }
+                else if let k = ProviderKind.parse(args[i + 1]) { missing.insert(k) }
+                i += 1
+            case "--expand" where i + 1 < args.count, "--manual" where i + 1 < args.count:
+                if let k = ProviderKind.parse(args[i + 1]) {
+                    expand.insert(k)
+                    if a == "--manual" { manual.insert(k) }
+                } else { print("proveedor desconocido: \(args[i + 1])") }
+                i += 1
+            default:
+                if a.hasPrefix("wait="), let w = Double(a.dropFirst(5)) { wait = w } else { print("ignoro «\(a)»") }
+            }
+            i += 1
+        }
+        let demo = env["VISTAZO_RENDER_DEMO"] == "1"
         _ = NSApplication.shared
         NSApp.setActivationPolicy(.prohibited)
-        let appearance: NSAppearance? = args.count > 2
-            ? NSAppearance(named: args[2] == "dark" ? .darkAqua : .aqua) : nil
+        let appearance = appearanceName.flatMap { NSAppearance(named: $0) }
         let out = URL(fileURLWithPath: args[1])
         let toDir = tabs.count > 1 || out.pathExtension.lowercased() != "png"
         if toDir { try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true) }
+        SettingsStore.renderDemo = demo
         let store = SettingsStore.shared
+        store.refresh()
+        store.openGuides = expand
+        store.openManual = manual
+        if wait > 0 { settle(wait) }
+        let center = ProviderStatusCenter.shared
+        if !missing.isEmpty {
+            var st = center.status
+            for k in missing { st[k] = ProviderStatus(kind: k, path: nil) }
+            center.preload(st)
+        }
+        center.frozen = wait > 0 || !missing.isEmpty
         var failed = false
         for t in tabs {
             store.tab = t
             let dest = toDir ? out.appendingPathComponent("ajustes-\(t.rawValue).png") : out
-            if let png = render(SettingsRootView(store: store), appearance: appearance) {
+            let size = NSSize(width: SettingsWindow.size.width, height: height)
+            if let png = render(SettingsRootView(store: store, height: height), size: size, appearance: appearance, active: demo) {
                 do { try png.write(to: dest); print("OK \(t.rawValue) → \(dest.path)") }
                 catch { print("FALLO \(t.rawValue): \(error)"); failed = true }
             } else {
@@ -175,12 +234,42 @@ enum UICommands {
         return failed ? 1 : 0
     }
 
-    private static func render<V: View>(_ view: V, appearance: NSAppearance?) -> Data? {
-        let size = SettingsWindow.size
-        let w = NSWindow(contentRect: NSRect(origin: NSPoint(x: -20000, y: -20000), size: size),
-                         styleMask: [.titled], backing: .buffered, defer: false)
+    /// Espera (como mucho `seconds`) a que se sepa el estado real de los proveedores y a que cargue el conocimiento.
+    private static func settle(_ seconds: Double) {
+        let center = ProviderStatusCenter.shared
+        center.refresh(force: true)
+        if Knowledge.shared.collections.isEmpty && !Knowledge.shared.loading { Knowledge.shared.reload() }
+        let t0 = Date()
+        while Date().timeIntervalSince(t0) < seconds, !(center.resolved && !Knowledge.shared.loading) {
+            _ = CFRunLoopRunInMode(.defaultMode, 0.05, false)
+        }
+        _ = CFRunLoopRunInMode(.defaultMode, 0.1, false)   // deja guardar las listas de modelos
+        let st = ProviderKind.allCases.map { "\($0.name): \(center.status[$0]?.summary ?? "sin respuesta")" }
+        print("estado (\(String(format: "%.1f", Date().timeIntervalSince(t0))) s): " + st.joined(separator: " · "))
+    }
+
+    /// Ventana solo para pintar: se declara activa para que los controles (interruptores, botón principal) salgan con el
+    /// color de acento, como en la ventana de verdad. Los métodos con «_» son los que AppKit consulta para ese aspecto;
+    /// solo se usan en este dibujo fuera de pantalla.
+    private final class ActiveWindow: NSWindow {
+        override var isKeyWindow: Bool { true }
+        override var isMainWindow: Bool { true }
+        @objc func _hasActiveControls() -> Bool { true }
+        @objc func _hasActiveAppearance() -> Bool { true }
+        @objc func _hasActiveAppearanceIgnoringKeyFocus() -> Bool { true }
+        @objc func _hasKeyAppearance() -> Bool { true }
+        @objc func _hasMainAppearance() -> Bool { true }
+        @objc func hasKeyAppearance() -> Bool { true }
+        @objc func hasMainAppearance() -> Bool { true }
+    }
+
+    private static func render<V: View>(_ view: V, size: NSSize, appearance: NSAppearance?, active: Bool = false) -> Data? {
+        let frame = NSRect(origin: NSPoint(x: -20000, y: -20000), size: size)
+        let w = active ? ActiveWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+            : NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         if let appearance { w.appearance = appearance }
-        let host = NSHostingView(rootView: view)
+        let host: NSView = active ? NSHostingView(rootView: view.environment(\.controlActiveState, .key))
+            : NSHostingView(rootView: view)
         host.frame = NSRect(origin: .zero, size: size)
         w.contentView = host
         w.orderFrontRegardless()
