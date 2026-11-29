@@ -24,6 +24,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // MARK: - Arranque
 
+    /// Abrir la app otra vez estando en marcha (doble clic, Spotlight, Launchpad) enseña Ajustes, como en cualquier
+    /// app de barra de menús: sin icono en el Dock, es la forma más obvia de llegar al panel.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        SettingsWindow.shared.show()
+        return false
+    }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         let firstRun = !FileManager.default.fileExists(atPath: Settings.shared.file.path)
         Paths.ensure()
@@ -160,7 +167,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Knowledge.shared.reload()
         case "kbreload": Knowledge.shared.reload()
         case "settings": SettingsWindow.shared.show()
-        case "hello": note("Vistazo ya está abierto · ⌘⇧Espacio para usarlo", seconds: 3)
+        case "hello":
+            // Se ha vuelto a abrir la app (Spotlight, Aplicaciones, Launchpad) estando ya en marcha: se enseña Ajustes.
+            SettingsWindow.shared.show()
         case "relaunch": relaunch()
         case "quit": NSApp.terminate(nil)
         default: break
