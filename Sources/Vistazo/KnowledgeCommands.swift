@@ -136,11 +136,11 @@ enum KnowledgeCommands {
         NSApp.setActivationPolicy(.prohibited)
         let kb = Knowledge.shared
         let cols = sampleCollections()
-        kb.preview(cols, busy: "Temario/TEMA04.pdf", fraction: 0.6)
-        let view = KnowledgeSettingsView(initialSelection: "Temario", sampleQuery: "¿cuántos hogares con audímetro hay en España?",
+        kb.preview(cols, busy: "Biología/Tema 4 - Genética.pdf", fraction: 0.6)
+        let view = KnowledgeSettingsView(initialSelection: "Biología", sampleQuery: "¿Dónde ocurre la fase luminosa de la fotosíntesis?",
                                          sampleResults: [
-                                            ("TEMA03 · diapositiva 46 · El audímetro", 8.42),
-                                            ("TEMA03 · diapositiva 47 · Panel de audimetría", 7.10),
+                                            ("Tema 3 - Fotosíntesis · diapositiva 12 · Fase luminosa", 8.42),
+                                            ("Tema 3 - Fotosíntesis · diapositiva 13 · Los tilacoides", 7.10),
                                          ])
             .frame(width: w, height: h)
             .background(Color(nsColor: .windowBackgroundColor))
@@ -172,14 +172,14 @@ enum KnowledgeCommands {
                   state: st, detail: detail, chunks: ch, md: base.appendingPathComponent(f + ".md"))
         }
         return [
-            KBCollectionInfo(name: "Temario", url: base, enabled: true, docs: [
-                d("TEMA01.pdf", .ready, "Listo · 88 diapositivas", 88),
-                d("TEMA02.pdf", .ready, "Listo · 112 diapositivas", 112),
-                d("TEMA03.pdf", .warning, "62 diapositivas · Mayormente escaneado: texto por OCR, revísalo", 62),
-                d("TEMA04.pdf", .processing, "Procesando…", 0),
+            KBCollectionInfo(name: "Biología", url: base, enabled: true, docs: [
+                d("Tema 1 - La célula.pdf", .ready, "Listo · 42 diapositivas", 42),
+                d("Tema 2 - Metabolismo.pptx", .ready, "Listo · 36 diapositivas", 36),
+                d("Tema 3 - Fotosíntesis.pdf", .warning, "28 diapositivas · Mayormente escaneado: texto por OCR, revísalo", 28),
+                d("Tema 4 - Genética.pdf", .processing, "Procesando…", 0),
                 d("Apuntes de clase.docx", .ready, "Listo · 14 secciones", 15),
                 d("Presentación antigua.ppt", .error, "Para leer .ppt hace falta Keynote. Guárdalo como PDF o PPTX.", 0),
-            ], chunks: 277),
+            ], chunks: 121),
             KBCollectionInfo(name: "General", url: base, enabled: true, docs: [d("Notas.md", .ready, "Listo · 3 partes", 3)], chunks: 3),
             KBCollectionInfo(name: "Inglés B2", url: base, enabled: false, docs: [d("Vocabulario.xlsx", .ready, "Listo · 2 hojas", 4)], chunks: 4),
         ]

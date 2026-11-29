@@ -1,6 +1,7 @@
 VISTAZO — instalación (no hace falta terminal)
 
 1) Arrastra "Vistazo" a la carpeta "Aplicaciones" de esta ventana.
+   (Si ya tenías Vistazo, elige "Reemplazar": la versión nueva sustituye a la vieja sola.)
 
 2) En Aplicaciones, haz CLIC DERECHO sobre Vistazo → "Abrir" → "Abrir".
    (Solo la primera vez. Sale un aviso porque la app no viene de la App Store.)
@@ -11,6 +12,9 @@ VISTAZO — instalación (no hace falta terminal)
    Ajustes del sistema → Privacidad y seguridad → Grabación de pantalla y audio
    y activa "Vistazo". Si te pregunta, elige "Salir y volver a abrir".
 
+4) Se abre la ventana de Ajustes de Vistazo. En "Proveedores" mira que tu IA
+   salga como "Conectado". Si no, pulsa "Conectar" e inicia sesión.
+
 Ya está. Vistazo se queda arrancado (sin icono en el Dock) y se abre solo al encender el Mac.
 
 
@@ -19,23 +23,29 @@ CÓMO SE USA
 - Pulsa  ⌘ + ⇧ + Espacio  → la respuesta sale abajo a la derecha.
 - Vuelve a pulsar  ⌘ + ⇧ + Espacio  → se oculta.
 
-Otros atajos:
+Otros atajos (los cambias en Ajustes → Atajos):
   ⌃⌘⇧Espacio   respuesta con explicación
   ⌥⌘⇧Espacio   rodear con el ratón solo una zona
   ⌃⌘⇧C         copiar la última respuesta
   ⌃⌘⇧M         cambiar de modelo
-  ⌃⌘⇧V         mostrar/ocultar el icono del ojo (menú de ajustes)
+  ⌃⌘⇧V         mostrar/ocultar el icono del ojo
+
+AJUSTES: icono del ojo (barra de arriba) → Ajustes…
+  General (activar/desactivar), Atajos, Apariencia (tamaño, transparencia, posición),
+  Instrucciones, Proveedores y Conocimiento.
 
 
 BASE DE CONOCIMIENTO (tu temario)
-- Si este Vistazo trae temario, se carga solo la primera vez que lo abres.
-- Para añadir más: icono del ojo (barra de arriba) → Base de conocimiento → Añadir documentos…
-  (PDF, Word, texto, una carpeta o un .zip).
+- Si este Vistazo trae temario, se carga solo en la colección "Temario" la primera vez.
+- Para añadir más: Ajustes → Conocimiento → Añadir documentos… (o arrástralos).
+  Acepta PDF, PowerPoint, Word, Excel, imágenes, texto, carpetas o un .zip.
+  Puedes crear una colección por asignatura y activar solo la que necesites.
 - Vistazo lee el texto de la pantalla en tu Mac, busca en tu temario lo relacionado y se lo pasa
   a la IA junto con la captura.
 
 
-IMPORTANTE — hace falta una de estas dos cosas instalada en el Mac:
-- Claude Code (el comando "claude") con una cuenta de Claude con suscripción, o
-- la app de ChatGPT con la sesión iniciada (ChatGPT de pago).
-Sin ninguna de las dos, Vistazo no puede responder.
+IMPORTANTE — hace falta al menos una IA con la sesión iniciada en el Mac:
+- Claude (comando "claude") con una cuenta de Claude de pago, o
+- la app de ChatGPT con la sesión iniciada (ChatGPT de pago), o
+- Antigravity (cuenta de Google) o Grok (SuperGrok o X Premium+).
+En Ajustes → Proveedores puedes instalarlas y conectarlas con un botón.
