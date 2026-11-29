@@ -105,7 +105,7 @@ enum ProviderKind: String, CaseIterable, Identifiable {
     func loginCommand(_ path: String) -> String {
         let q = "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
         switch self {
-        case .claude: return "\(q) /login"
+        case .claude: return "\(q) auth login --claudeai"   // suscripción de Claude (Pro o Max), sin clave de API
         case .codex: return "\(q) login"
         case .agy: return "\(q) acp --login"
         case .grok: return "\(q) login"
@@ -301,7 +301,7 @@ enum ProviderRegistry {
         export PATH="$HOME/.local/bin:$HOME/.grok/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
         \(command)
         echo
-        echo "Listo. Vuelve a Vistazo y pulsa «Comprobar». Puedes cerrar esta ventana."
+        echo "Listo. Vuelve a Vistazo: lo detecta solo (si no, pulsa «Comprobar»). Ya puedes cerrar esta ventana."
         rm -f "$0"
 
         """

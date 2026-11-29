@@ -10,6 +10,8 @@ enum CLIRegistry {
         d.merge(ProviderCommands.all) { a, _ in a }
         // Conocimiento
         d.merge(KnowledgeCommands.all) { a, _ in a }
+        // Pregunta de ejemplo y fotos del README
+        d.merge(DemoCommands.all) { a, _ in a }
         return d
     }
 }

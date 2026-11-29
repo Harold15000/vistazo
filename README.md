@@ -42,7 +42,7 @@ Descárgalo de [Releases](https://github.com/Harold15000/vistazo/releases) o gen
 1. Abre el `.dmg` y arrastra **Vistazo** a **Aplicaciones**.
 2. En Aplicaciones, **clic derecho sobre Vistazo → Abrir → Abrir** (solo la primera vez; es una app sin firmar por la App Store). Si no te deja, ve a *Ajustes del sistema → Privacidad y seguridad* y pulsa *Abrir igualmente*.
 3. Concede el permiso en *Ajustes del sistema → Privacidad y seguridad → Grabación de pantalla y audio* → activa **Vistazo**. Si te lo pide, elige *Salir y volver a abrir*.
-4. La primera vez se abre la ventana de Ajustes. En *Proveedores* comprueba que tu IA sale como «Conectado».
+4. La primera vez se abre la ventana de Ajustes en *Primeros pasos*: cada paso (permiso, conectar tu IA, probar con una pregunta de ejemplo…) tiene su botón.
 
 Si instalas una versión nueva encima de una abierta, la sustituye sola.
 
@@ -68,11 +68,12 @@ Si instalas una versión nueva encima de una abierta, la sustituye sola.
 
 Desde el icono del ojo → **Ajustes…**:
 
+- **Primeros pasos**: lista de comprobación con el estado real y un botón directo en cada paso, incluida una pregunta de ejemplo para ver la cápsula.
 - **General**: activar o desactivar Vistazo, abrir al iniciar sesión, icono de la barra, ventana activa o pantalla entera, estado del permiso de pantalla.
 - **Atajos**: graba la combinación que quieras para cada acción; avisa de duplicados.
 - **Apariencia**: transparencia, tamaño de letra, ancho, posición, ocultar sola y vista previa.
 - **Instrucciones**: el *system prompt* de cada modo y tu memoria (contexto fijo).
-- **Proveedores**: estado de cada IA, Instalar / Conectar / Probar, modelo por defecto, modelo a fondo y de respaldo si se agota el cupo.
+- **Proveedores**: estado de cada IA, Instalar / Conectar / Probar y una guía «Cómo conectar» paso a paso (cuenta necesaria, planes, documentación y los comandos para hacerlo a mano); modelo por defecto, modelo a fondo y de respaldo si se agota el cupo.
 - **Conocimiento**: tus colecciones de documentos (ver abajo).
 
 Todo se guarda en `~/.config/vistazo/` (`config.json`, `instrucciones.md`, `instrucciones-a-fondo.md`, `memoria.md`, `conocimiento/`).
@@ -95,7 +96,7 @@ Por defecto usa **Claude Fable** (el más rápido, ~0,5 s). Puedes elegir Sonnet
 
 ## Línea de órdenes (pruebas)
 
-El binario tiene modos sin ventana: `Vistazo --help`, `--providers`, `--ask <proveedor:modelo> <imagen>`, `--normalize <archivo|carpeta> <salida>`, `--kb-list`, `--kb-search "<pregunta>"`. Con `VISTAZO_HOME=/ruta` usan una configuración aislada.
+El binario tiene modos sin ventana: `Vistazo --help`, `--providers`, `--ask <proveedor:modelo> <imagen|demo>`, `--render-settings <pestaña|all> <salida> [dark] [--wait N]`, `--render-demo <salida.png> ["respuesta"]` (la pregunta de ejemplo con la cápsula encima, para fotos), `--normalize <archivo|carpeta> <salida>`, `--kb-list`, `--kb-search "<pregunta>"`. Con `VISTAZO_HOME=/ruta` usan una configuración aislada.
 
 ## Privacidad
 

@@ -245,7 +245,7 @@ enum HotKeys {
 /// acaba de dejar el testigo ~/.config/vistazo/.remote (una app con sandbox u otro usuario no pueden escribir ahí).
 enum Remote {
     static let commands = ["toggle", "deep", "zone", "copy", "cycle", "icon", "test", "testdeep",
-                           "probe", "snapshot", "reload", "relaunch", "quit", "hello", "kbreload", "settings"]
+                           "probe", "snapshot", "reload", "relaunch", "quit", "hello", "kbreload", "settings", "demo"]
 
     /// Manda una orden a la instancia que esté corriendo (deja el testigo y publica la notificación).
     static func send(_ cmd: String) {

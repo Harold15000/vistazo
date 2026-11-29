@@ -18,7 +18,9 @@ case "${1:-check}" in
   run)
     shift; [ "${1:-}" = "--" ] && shift
     ARGS=""; for a in "$@"; do ARGS="$ARGS '$(printf %s "$a" | sed "s/'/'\\\\''/g")'"; done
-    ssh -o BatchMode=yes "$HOST" "cd ~/$RD && swift build -c release > /tmp/vistazo-build-\$(basename $RD).log 2>&1 || { grep -E '^/.*error:' /tmp/vistazo-build-\$(basename $RD).log | head -30; exit 1; }; ${VISTAZO_HOME:+VISTAZO_HOME=$VISTAZO_HOME} .build/release/Vistazo $ARGS" ;;
+    # Variables que se pasan al binario (pruebas aisladas y fotos): VISTAZO_HOME, VISTAZO_RENDER_WAIT, VISTAZO_RENDER_DEMO.
+    ENVS=""; for v in VISTAZO_HOME VISTAZO_RENDER_WAIT VISTAZO_RENDER_DEMO; do [ -n "${!v:-}" ] && ENVS="$ENVS $v='${!v}'"; done
+    ssh -o BatchMode=yes "$HOST" "cd ~/$RD && swift build -c release > /tmp/vistazo-build-\$(basename $RD).log 2>&1 || { grep -E '^/.*error:' /tmp/vistazo-build-\$(basename $RD).log | head -30; exit 1; };$ENVS .build/release/Vistazo $ARGS" ;;
   install)
     [ "$RD" = "projects/vistazo" ] || { echo "install solo desde la carpeta principal"; exit 2; }
     ssh -o BatchMode=yes "$HOST" "cd ~/$RD && scripts/build.sh" ;;
