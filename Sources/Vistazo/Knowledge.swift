@@ -111,7 +111,7 @@ final class Knowledge: ObservableObject {
             return collections.contains(where: { !$0.docs.isEmpty }) ? "Sin colecciones activas" : "Vacía: añade PDF, Word o texto"
         }
         let d = index.files == 1 ? "1 documento" : "\(index.files) documentos"
-        return "\(d) · \(index.chunks.count) fragmentos"
+        return "\(d) · " + KBStore.plural("fragmento", index.chunks.count)
     }
 
     // MARK: Carga
@@ -180,7 +180,8 @@ final class Knowledge: ObservableObject {
     func preview(_ cols: [KBCollectionInfo], busy: String? = nil, fraction: Double = 0) {
         collections = cols
         let active = cols.filter(\.enabled)
-        previewSummary = "\(active.flatMap(\.docs).count) documentos · \(active.map(\.chunks).reduce(0, +)) fragmentos"
+        previewSummary = KBStore.plural("documento", active.flatMap(\.docs).count) + " · "
+            + KBStore.plural("fragmento", active.map(\.chunks).reduce(0, +))
         busyDoc = busy
         busyFraction = fraction
     }

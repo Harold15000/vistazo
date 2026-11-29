@@ -93,7 +93,7 @@ struct KnowledgeSettingsView: View {
                             .help(c.enabled ? "Se consulta en cada pregunta" : "No se consulta")
                         VStack(alignment: .leading, spacing: 1) {
                             Text(c.name).lineLimit(1)
-                            Text("\(c.docs.count) doc. · \(c.chunks) fragmentos")
+                            Text("\(c.docs.count) doc. · " + KBStore.plural("fragmento", c.chunks))
                                 .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
