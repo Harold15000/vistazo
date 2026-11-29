@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Instala Vistazo en tu Mac</title>
+<meta name="description" content="Vistazo responde a lo que tienes en pantalla con la IA que ya usas. Se instala en el Mac con una sola línea y se configura solo.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://vistazo.nexos.im/">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://vistazo.nexos.im/">
+<meta property="og:locale" content="es_ES">
+<meta property="og:title" content="Instala Vistazo en tu Mac">
+<meta property="og:description" content="Una línea y se configura solo: la app, tu IA y el arranque con el Mac.">
+<meta property="og:image" content="https://vistazo.nexos.im/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{
+  --bg:#f5f5f7; --card:#ffffff; --ink:#1d1d1f; --muted:#6e6e73; --line:#d2d2d7;
+  --accent:#2563eb; --accent-press:#1d4ed8; --ok:#16a34a;
+  --term:#1c1c1e; --term-bar:#2c2c2e; --term-ink:#f2f2f7; --term-dim:#8e8e93;
+  --key:#ffffff; --key-edge:#c7c7cc; --key-ink:#1d1d1f;
+  --shadow:0 1px 0 rgba(0,0,0,.03), 0 24px 48px -24px rgba(0,0,0,.28);
+  --sans:-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --display:-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono:ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#000000; --card:#1c1c1e; --ink:#f5f5f7; --muted:#98989d; --line:#38383a;
+    --accent:#3b82f6; --accent-press:#2563eb;
+    --term:#111113; --term-bar:#1c1c1e;
+    --key:#2c2c2e; --key-edge:#48484a; --key-ink:#f5f5f7;
+    --shadow:0 0 0 1px rgba(255,255,255,.04), 0 24px 48px -24px rgba(0,0,0,.9);
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);
+  font-size:clamp(16px, .3vw + 14.8px, 20px);line-height:1.55;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-underline-offset:.18em}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px;border-radius:6px}
+.wrap{width:min(92vw, 46rem);margin:0 auto}
+.wide{width:min(94vw, 64rem);margin:0 auto}
+
+/* cabecera */
+.top{display:flex;align-items:center;justify-content:space-between;padding:20px 0 0}
+.brand{display:flex;align-items:center;gap:10px;font-weight:650;color:var(--ink);text-decoration:none;font-size:1.02rem}
+.brand svg{width:28px;height:28px;flex:none}
+.top a.gh{color:var(--muted);text-decoration:none;font-size:.92rem}
+.top a.gh:hover{color:var(--ink)}
+
+/* aviso en el móvil */
+.notmac{margin:18px auto 0;padding:14px 16px;border-radius:14px;background:var(--card);box-shadow:var(--shadow);
+  display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;font-size:.95rem}
+.notmac p{margin:0}
+.notmac button{font:inherit;font-weight:600;border:1px solid var(--line);background:transparent;color:var(--ink);
+  padding:8px 14px;border-radius:999px;cursor:pointer}
+
+/* héroe */
+.hero{text-align:center;padding:clamp(36px,7vw,88px) 0 0}
+h1{font-family:var(--display);font-size:clamp(2.3rem, 3.6vw + .6rem, 5.6rem);line-height:1.03;letter-spacing:-.028em;
+  margin:0 0 .3em;font-weight:700;text-wrap:balance}
+.nw{white-space:nowrap}
+.lead{font-size:clamp(1.08rem, .9vw + .8rem, 1.6rem);color:var(--muted);margin:0 auto;max-width:30em;line-height:1.45;text-wrap:balance}
+
+/* la línea: ventana de Terminal + botón */
+.install{margin:clamp(28px,4vw,44px) auto 0;max-width:42rem;text-align:left}
+.term{background:var(--term);border-radius:14px;box-shadow:var(--shadow);overflow:hidden}
+.term .bar{display:flex;align-items:center;gap:8px;height:32px;padding:0 14px;background:var(--term-bar)}
+.term .dot{width:12px;height:12px;border-radius:50%;flex:none}
+.term .r{background:#ff5f57}.term .y{background:#febc2e}.term .g{background:#28c840}
+.term .bar span.t{flex:1;text-align:center;color:var(--term-dim);font-size:.78rem;margin-right:56px;font-weight:600}
+.term pre{margin:0;padding:18px 20px 20px;overflow-x:auto;color:var(--term-ink);font-family:var(--mono);
+  font-size:clamp(.86rem, .4vw + .74rem, 1.05rem);line-height:1.5;white-space:pre}
+.term .p{color:var(--term-dim);user-select:none;-webkit-user-select:none;margin-right:.6em}
+.copy{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:14px;
+  font:inherit;font-size:1.12rem;font-weight:650;color:#fff;background:var(--accent);border:0;border-radius:14px;
+  padding:16px 20px;cursor:pointer;transition:background .15s, transform .08s}
+.copy:hover{background:var(--accent-press)}
+.copy:active{transform:scale(.99)}
+.copy.done{background:var(--ok)}
+.copy svg{width:20px;height:20px}
+.hint{text-align:center;color:var(--muted);margin:14px 0 0;font-size:.98rem}
+
+/* teclas */
+kbd{font-family:var(--sans);font-size:.86em;font-weight:600;color:var(--key-ink);background:var(--key);
+  border:1px solid var(--key-edge);border-bottom-width:3px;border-radius:7px;padding:.08em .5em .02em;white-space:nowrap}
+kbd.go{background:var(--accent);border-color:var(--accent-press);color:#fff}
+
+/* paso a paso */
+section{padding:clamp(48px,7vw,96px) 0 0}
+h2{font-family:var(--display);font-size:clamp(1.6rem, 1.6vw + 1rem, 2.4rem);letter-spacing:-.02em;line-height:1.1;margin:0 0 .8em}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s;display:grid;gap:14px}
+.steps li{counter-increment:s;background:var(--card);border-radius:18px;padding:20px 22px 20px 74px;position:relative;box-shadow:var(--shadow)}
+.steps li::before{content:counter(s);position:absolute;left:22px;top:20px;width:34px;height:34px;border-radius:50%;
+  background:var(--accent);color:#fff;font-weight:700;display:grid;place-items:center;font-size:1rem}
+.steps h3{margin:0 0 .25em;font-size:1.12em;letter-spacing:-.01em}
+.steps p{margin:0;color:var(--muted)}
+.steps p kbd{color:var(--key-ink)}
+
+/* demo */
+.window{margin:0 auto;border-radius:14px;overflow:hidden;background:var(--card);box-shadow:var(--shadow);border:1px solid var(--line)}
+.window .bar{display:flex;align-items:center;gap:8px;height:30px;padding:0 13px;border-bottom:1px solid var(--line)}
+.window .dot{width:11px;height:11px;border-radius:50%;background:var(--line)}
+.window video,.window img{display:block;width:100%;height:auto;aspect-ratio:8/5;background:#f2f3f5}
+.caption{text-align:center;color:var(--muted);margin:16px auto 0;max-width:36em}
+
+/* más información */
+details{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:0 22px;margin-top:12px}
+summary{cursor:pointer;font-weight:650;padding:18px 0;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";color:var(--muted);font-weight:400;font-size:1.3em;line-height:1}
+details[open] summary::after{content:"–"}
+details > :not(summary){color:var(--muted)}
+details ul{margin:0 0 12px;padding-left:1.2em}
+details li{margin:.3em 0}
+details p{margin:0 0 18px}
+.btn2{display:inline-block;font-weight:650;text-decoration:none;border:1px solid var(--line);color:var(--ink);
+  padding:10px 16px;border-radius:999px}
+.btn2:hover{border-color:var(--muted)}
+
+footer{padding:clamp(56px,8vw,104px) 0 48px;color:var(--muted);font-size:.9rem;text-align:center}
+footer p{margin:.4em 0}
+footer a{color:inherit}
+
+@media (max-width:560px){
+  .steps li{padding:18px 18px 18px 62px}
+  .steps li::before{left:16px;top:18px;width:30px;height:30px;font-size:.92rem}
+  .term pre{padding:16px 16px 18px;white-space:pre-wrap;overflow-wrap:anywhere}
+  .term .bar span.t{margin-right:40px}
+}
+@media (min-width:900px){ .steps{grid-template-columns:1fr 1fr} }
+@media (min-width:1800px){
+  body{font-size:clamp(20px, .45vw + 11px, 23px)}
+  .wrap{width:min(90vw, 56rem)}
+  .wide{width:min(90vw, 80rem)}
+  .install{max-width:50rem}
+}
+@media (prefers-reduced-motion: reduce){ *{transition:none !important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/" aria-label="Vistazo">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#2563eb"/><path d="M4.5 16s4.3-7.5 11.5-7.5S27.5 16 27.5 16s-4.3 7.5-11.5 7.5S4.5 16 4.5 16z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><circle cx="16" cy="16" r="3.9" fill="#fff"/></svg>
+      Vistazo
+    </a>
+    <a class="gh" href="https://github.com/Harold15000/vistazo">GitHub</a>
+  </header>
+
+  <div class="notmac" id="notmac" hidden>
+    <p><strong>Vistazo se instala en el Mac.</strong> Abre esta página en él.</p>
+    <button type="button" id="copylink">Copiar el enlace</button>
+  </div>
+
+  <main>
+    <div class="hero">
+      <h1>Instala Vistazo <span class="nw">en tu Mac</span></h1>
+      <p class="lead">Una línea y se configura solo: la app, tu IA y el arranque con el Mac.</p>
+    </div>
+
+    <div class="install">
+      <div class="term" role="group" aria-label="Línea de instalación">
+        <div class="bar" aria-hidden="true"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="t">Terminal</span></div>
+        <pre><code><span class="p" aria-hidden="true">$</span><span id="cmd">curl -fsSL https://vistazo.nexos.im/instalar | bash</span></code></pre>
+      </div>
+      <button class="copy" id="copy" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2.5"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+        <span id="copylabel">Copiar la línea</span>
+      </button>
+      <p class="hint" id="hint" aria-live="polite">Luego pégala en Terminal con <kbd>cmd</kbd> + <kbd class="go">V</kbd> y pulsa <kbd class="go">Intro</kbd>.</p>
+    </div>
+  </main>
+</div>
+
+<section class="wide" aria-labelledby="pasos">
+      <h2 id="pasos">Paso a paso</h2>
+      <ol class="steps">
+        <li>
+          <h3>Abre Terminal</h3>
+          <p>Pulsa <kbd>cmd</kbd> + <kbd class="go">espacio</kbd>, escribe «Terminal» y pulsa <kbd class="go">Intro</kbd>.</p>
+        </li>
+        <li>
+          <h3>Pega la línea</h3>
+          <p>Pulsa el botón azul de arriba, vuelve a Terminal, pega con <kbd>cmd</kbd> + <kbd class="go">V</kbd> y pulsa <kbd class="go">Intro</kbd>.</p>
+        </li>
+        <li>
+          <h3>Elige tu IA y entra con tu cuenta</h3>
+          <p>Claude, ChatGPT, Gemini o Grok, con la suscripción que ya tienes. Se abre el navegador para entrar, sin claves.</p>
+        </li>
+        <li>
+          <h3>Activa el permiso de pantalla</h3>
+          <p>Cuando Vistazo lo pida, enciende su interruptor de «Grabación de pantalla». Ya está.</p>
+        </li>
+      </ol>
+</section>
+
+<section class="wide" aria-labelledby="uso">
+  <h2 id="uso">Y para usarlo</h2>
+  <div class="window">
+    <div class="bar" aria-hidden="true"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+    <video id="demo" src="/assets/demo.mp4" poster="/assets/poster.jpg" autoplay muted loop playsinline preload="metadata"
+      aria-label="Sobre una pregunta tipo test se pulsa el atajo y la respuesta, «b) Júpiter», aparece en una cápsula abajo a la derecha"></video>
+  </div>
+  <p class="caption">Deja la pregunta en pantalla y pulsa <kbd>cmd</kbd> + <kbd>mayúsculas</kbd> + <kbd class="go">espacio</kbd>. La respuesta sale abajo a la derecha; otra pulsación la quita. <a href="https://github.com/Harold15000/vistazo#atajos-se-cambian-en-ajustes--atajos">Todos los atajos</a></p>
+</section>
+
+<div class="wrap">
+  <section aria-labelledby="mas" style="padding-top:clamp(40px,6vw,72px)">
+    <h2 id="mas" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Más información</h2>
+    <details>
+      <summary>Qué hace esa línea</summary>
+      <ul>
+        <li>Descarga la última versión de Vistazo desde GitHub.</li>
+        <li>La instala en Aplicaciones, encima de la que tengas, sin perder ajustes, temario ni el permiso de pantalla.</li>
+        <li>Si no tienes ninguna IA conectada, instala la que elijas con su instalador oficial y abre su inicio de sesión.</li>
+        <li>La deja lista para abrirse al encender el Mac.</li>
+      </ul>
+      <p>Para actualizar, vuelve a pegar la misma línea. Puedes leer el instalador antes de usarlo: <a href="https://github.com/Harold15000/vistazo/blob/main/web/instalar.sh">instalar.sh</a>.</p>
+    </details>
+    <details>
+      <summary>Prefiero no usar Terminal</summary>
+      <p>Descarga el instalador clásico, arrastra Vistazo a Aplicaciones y ábrelo. La primera vez macOS lo frena porque no está firmado por Apple: ve a Ajustes del Sistema → Privacidad y seguridad y pulsa «Abrir igualmente».</p>
+      <p><a class="btn2" href="https://github.com/Harold15000/vistazo/releases/latest">Descargar el .dmg</a></p>
+    </details>
+    <details>
+      <summary>Requisitos</summary>
+      <p>Un Mac con macOS 14 o posterior (Apple Silicon o Intel) y una suscripción a Claude (Pro o Max), ChatGPT (Plus o Pro), Gemini (cuenta de Google) o Grok (SuperGrok o X Premium+). Vistazo no incluye ninguna IA ni pide claves.</p>
+    </details>
+  </section>
+
+  <footer>
+    <p>Herramienta de uso personal para estudiar y repasar. Úsala de forma honesta y respeta las normas de tu examen, tu empresa o tu universidad.</p>
+    <p>Código abierto, licencia MIT · <a href="https://github.com/Harold15000/vistazo">GitHub</a></p>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const CMD = 'curl -fsSL https://vistazo.nexos.im/instalar | bash';
+  async function copiar(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
+    const t = document.createElement('textarea');
+    t.value = text; t.setAttribute('readonly', ''); t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (_) {}
+    t.remove(); return ok;
+  }
+  const btn = document.getElementById('copy'), label = document.getElementById('copylabel'), hint = document.getElementById('hint');
+  const hint0 = hint.innerHTML;
+  let timer;
+  btn.addEventListener('click', async () => {
+    const ok = await copiar(CMD);
+    clearTimeout(timer);
+    if (ok) {
+      btn.classList.add('done'); label.textContent = 'Copiada';
+      hint.innerHTML = 'Ahora ve a Terminal, pega con <kbd>cmd</kbd> + <kbd class="go">V</kbd> y pulsa <kbd class="go">Intro</kbd>.';
+    } else {
+      const r = document.createRange(); r.selectNodeContents(document.getElementById('cmd'));
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      label.textContent = 'Está seleccionada: cópiala con cmd + C';
+    }
+    timer = setTimeout(() => { btn.classList.remove('done'); label.textContent = 'Copiar la línea'; hint.innerHTML = hint0; }, 6000);
+  });
+
+  const esMac = /Macintosh|Mac OS X/.test(navigator.userAgent) && !(navigator.maxTouchPoints > 1);
+  if (!esMac) {
+    const n = document.getElementById('notmac'); n.hidden = false;
+    document.getElementById('copylink').addEventListener('click', async (e) => {
+      const ok = await copiar(location.origin + '/');
+      e.currentTarget.textContent = ok ? 'Enlace copiado' : location.host;
+    });
+  }
+
+  const v = document.getElementById('demo');
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { v.removeAttribute('autoplay'); v.pause(); v.controls = true; }
+})();
+</script>
+</body>
+</html>

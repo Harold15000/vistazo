@@ -1,0 +1,14 @@
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+/instalar
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-cache
+/instalar.sh
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-cache
+/install
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: no-cache
+/assets/*
+  Cache-Control: public, max-age=86400

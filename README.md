@@ -14,7 +14,7 @@ App de menú para macOS que, con un atajo, mira la ventana que tienes delante, s
 
 > Herramienta de uso personal: estudiar, repasar o leer más rápido lo que tienes en pantalla. Úsala de forma honesta y respeta las normas de tu examen, tu empresa o tu universidad.
 
-**[Descargar la última versión (.dmg)](https://github.com/Harold15000/vistazo/releases/latest)** · macOS 14 o posterior · Intel y Apple Silicon
+**Instalar en un paso: [vistazo.nexos.im](https://vistazo.nexos.im)** · o [descargar el .dmg](https://github.com/Harold15000/vistazo/releases/latest) · macOS 14 o posterior · Intel y Apple Silicon
 
 ## Requisitos
 
@@ -31,7 +31,23 @@ Claude y ChatGPT reciben la captura como imagen directamente. Antigravity y Grok
 
 ## Instalar
 
-### Con el .dmg (lo más fácil)
+### En un paso (recomendado)
+
+Abre **Terminal** (pulsa cmd + espacio, escribe «Terminal» y pulsa Intro), pega esta línea y pulsa Intro:
+
+```bash
+curl -fsSL https://vistazo.nexos.im/instalar | bash
+```
+
+O entra en **[vistazo.nexos.im](https://vistazo.nexos.im)** y pulsa *Copiar la línea*. El instalador ([`web/instalar.sh`](web/instalar.sh)):
+
+- descarga la última versión de Releases y la instala en Aplicaciones, encima de la que tengas, sin perder ajustes, temario ni el permiso de pantalla (la firma con un certificado propio de ese Mac, «Vistazo Local», para que macOS la reconozca al actualizar);
+- si no tienes ninguna IA conectada, te pregunta cuál usas, la instala con su instalador oficial y abre su inicio de sesión;
+- la deja lista para abrirse al encender el Mac y la abre.
+
+Solo queda activar el permiso de **Grabación de pantalla** cuando Vistazo lo pida. Para actualizar, se vuelve a pegar la misma línea. Con un .dmg privado (por ejemplo, uno con temario) en Descargas: `curl -fsSL https://vistazo.nexos.im/instalar | bash -s -- --descargas`.
+
+### Con el .dmg
 
 1. Descárgalo de [Releases](https://github.com/Harold15000/vistazo/releases/latest), ábrelo y arrastra **Vistazo** a **Aplicaciones**.
 2. En Aplicaciones, haz **clic derecho sobre Vistazo → Abrir → Abrir**. Solo hace falta la primera vez, porque es una app sin firmar por la App Store. Si no te deja, ve a *Ajustes del sistema → Privacidad y seguridad* y pulsa *Abrir igualmente*.
@@ -50,7 +66,7 @@ Necesitas Xcode. En una terminal:
 git clone https://github.com/Harold15000/vistazo.git
 cd vistazo
 scripts/setup-signing.sh   # una vez: certificado local (conserva el permiso de pantalla entre compilaciones)
-scripts/build.sh           # compila, firma, instala en ~/Applications y arranca
+scripts/build.sh           # compila, firma, instala en Aplicaciones y arranca
 ```
 
 `scripts/dist.sh` genera el `.dmg` (binario universal Intel + Apple Silicon).
