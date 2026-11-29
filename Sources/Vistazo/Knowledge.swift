@@ -27,6 +27,7 @@ struct KBContext: Sendable {
     let count: Int
     let ocrMs: Int
     let mode: String   // "todo" | "búsqueda"
+    var sources: [String] = []
 }
 
 @MainActor
@@ -125,7 +126,8 @@ final class Knowledge {
             guard screenText.count >= 12 else { return nil }
             let hits = Knowledge.search(idx, query: screenText, topK: topK, maxChars: maxChars)
             guard !hits.isEmpty else { return nil }
-            return KBContext(block: Knowledge.format(hits), count: hits.count, ocrMs: ms, mode: "búsqueda")
+            return KBContext(block: Knowledge.format(hits), count: hits.count, ocrMs: ms, mode: "búsqueda",
+                             sources: hits.map { String($0.source.prefix(40)) })
         }.value
     }
 

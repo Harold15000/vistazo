@@ -61,9 +61,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Remote.listen { [weak self] cmd in self?.remote(cmd) }
         refreshStatusItem()
         if !Capture.hasPermission() {
-            Log.w("sin permiso de grabación de pantalla: lo pido")
-            Capture.requestPermission()
-            watchPermission()
+            Log.w("sin permiso de grabación de pantalla")
+            // VISTAZO_NO_PROMPT: pruebas por SSH de un .dmg sin que salte el aviso de permiso en la pantalla.
+            if ProcessInfo.processInfo.environment["VISTAZO_NO_PROMPT"] == nil {
+                Capture.requestPermission()
+                watchPermission()
+            }
         }
         engine.prewarm()
         ensureAutostart()
@@ -279,6 +282,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     + "\(Int(shot.size.width))x\(Int(shot.size.height)) \(shot.jpeg.count / 1024)KB \(warm) "
                     + "primera=\(ms(first))ms total=\(ms(Date()))ms"
                 if let kb { line += " kb=\(kb.count) \(kb.mode)\(kb.ocrMs > 0 ? " ocr=\(kb.ocrMs)ms" : "")" }
+                if let kb, test || s.logAnswers, !kb.sources.isEmpty { line += " [\(kb.sources.joined(separator: " | "))]" }
                 if test || s.logAnswers { line += " «\(t)»" }
                 Log.w(line)
                 self.engine.prewarm()

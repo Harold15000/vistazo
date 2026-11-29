@@ -42,4 +42,4 @@ mv "$KB"/*.md ~/.Trash/vistazo-kb-prueba/ 2>/dev/null
 cp /tmp/test-orig.png "$T/test.png"
 vistazo kbreload; sleep 2
 grep "conocimiento:" "$LOG" | tail -1
-echo "carpeta de conocimiento: $(ls "$KB" | grep -vc '^\.') archivos · kbEnabled=$(grep -o '"kbEnabled" : [a-z]*' "$C")"
+echo "carpeta de conocimiento: $(ls "$KB" | grep -vc '^\.') archivos · $(grep -o '"kbEnabled" *: *[a-z]*' "$C")"
