@@ -6,7 +6,7 @@ export PATH=$HOME/.local/bin:$PATH
 LOG=~/Library/Logs/vistazo.log
 KB=~/.config/vistazo/conocimiento
 T=~/Library/Caches/Vistazo
-DMG="${1:-$HOME/projects/vistazo/build/Vistazo-0.2.0-gris.dmg}"
+DMG="${1:?uso: run-dmg.sh <ruta del .dmg con temario>}"
 cp "$T/test.png" /tmp/test-orig.png
 echo "== antes: pid $(pgrep -x Vistazo) · base: $(ls "$KB" | grep -vc '^\.') archivos"
 M=$(hdiutil attach "$DMG" -nobrowse -readonly | grep -o "/Volumes/.*")
