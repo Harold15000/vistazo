@@ -12,8 +12,9 @@ VISTAZO — instalación (no hace falta terminal)
    Ajustes del sistema → Privacidad y seguridad → Grabación de pantalla y audio
    y activa "Vistazo". Si te pregunta, elige "Salir y volver a abrir".
 
-4) Se abre la ventana de Ajustes de Vistazo. En "Proveedores" mira que tu IA
-   salga como "Conectado". Si no, pulsa "Conectar" e inicia sesión.
+4) Se abre la ventana de Ajustes de Vistazo en "Primeros pasos": sigue la lista, cada paso tiene su botón.
+   En "Proveedores" tu IA debe salir como "Conectado". Si no, pulsa "Conectar" e inicia sesión
+   (en "Cómo conectar" tienes los pasos de cada una). Con "Probar ahora" ves una respuesta de ejemplo.
 
 Ya está. Vistazo se queda arrancado (sin icono en el Dock) y se abre solo al encender el Mac.
 

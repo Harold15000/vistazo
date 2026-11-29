@@ -10,7 +10,7 @@ final class MenuAction: NSObject {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     static weak var shared: AppDelegate?
-    static let versionString = "0.3.0"
+    static let versionString = "0.3.1"
     var overlay: Overlay!
     var engine: Engine!
     var status: NSStatusItem?
@@ -64,6 +64,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(forName: .vistazoSettingsChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.settingsChanged() }
         }
+        NotificationCenter.default.addObserver(forName: .vistazoRunDemo, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.solve(demo: true) }
+        }
         NotificationCenter.default.addObserver(forName: .vistazoShowSample, object: nil, queue: .main) { [weak self] n in
             MainActor.assumeIsolated {
                 guard let self, !NSScreen.screens.isEmpty else { return }
@@ -85,10 +88,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Knowledge.shared.seedFromBundle()
         Knowledge.shared.reload()
         if firstRun, ProcessInfo.processInfo.environment["VISTAZO_NO_PROMPT"] == nil {
-            // Primera vez: aviso en la cápsula y la ventana de Ajustes abierta en General.
+            // Primera vez: aviso en la cápsula y la ventana de Ajustes abierta en Primeros pasos.
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
                 self?.note("Vistazo está listo · pulsa \(HotKeys.displayName(for: "toggle")) sobre una pregunta", seconds: 6)
-                SettingsWindow.shared.show(tab: "general")
+                SettingsWindow.shared.show(tab: "start")
             }
         }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake),
@@ -146,6 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case "icon": toggleIcon()
         case "test": solve(test: true)
         case "testdeep": solve(deep: true, test: true)
+        case "demo": solve(demo: true)
         case "probe": probe()
         case "snapshot": snapshot()
         case "reload":
@@ -178,9 +182,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         engine.prewarm()
     }
 
-    func solve(deep: Bool = false, zone: Bool = false, test: Bool = false) {
+    func solve(deep: Bool = false, zone: Bool = false, test: Bool = false, demo: Bool = false) {
         guard !NSScreen.screens.isEmpty else { Log.w("sin pantallas"); return }
-        guard Settings.shared.enabled || test else { note("Vistazo está desactivado", seconds: 1.5); return }
+        guard Settings.shared.enabled || test || demo else { note("Vistazo está desactivado", seconds: 1.5); return }
         Capture.cancelZone()
         if overlay.isShown || busy {
             engine.cancel()
@@ -194,7 +198,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self else { return }
             do {
                 let shot: Capture.Shot
-                if test {
+                if demo {
+                    // Pregunta de ejemplo integrada (Primeros pasos › Probar ahora): sin captura ni archivos.
+                    shot = Capture.Shot(jpeg: DemoQuestion.jpeg(), size: DemoQuestion.size, screen: Capture.mouseScreen(), ms: 0)
+                } else if test {
                     guard let f = Paths.testImage() else { throw VError(short: "no hay imagen de prueba") }
                     shot = try Capture.load(file: f, maxEdge: s.maxEdge)
                 } else if zone {
@@ -214,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.overlay.thinking(on: shot.screen)
                 let kb = await Knowledge.shared.context(for: shot.jpeg)
                 guard g == self.gen else { return }
-                self.ask(shot, deep: deep, test: test, g: g, choiceID: deep ? s.deepModel : s.model, model: nil, kb: kb)
+                self.ask(shot, deep: deep, test: test || demo, g: g, choiceID: deep ? s.deepModel : s.model, model: nil, kb: kb)
             } catch let e as VError {
                 guard g == self.gen else { return }
                 self.busy = false
