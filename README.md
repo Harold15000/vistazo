@@ -1,40 +1,77 @@
 # Vistazo
 
-App de macOS que, con un atajo, mira la ventana activa, se la pasa a Claude (o a ChatGPT) con la suscripción de Harold y enseña la respuesta en una cápsula pequeña y casi transparente. El mismo atajo la oculta.
+App de menú para macOS que, con un atajo, mira la ventana que tienes delante, se la pasa a la IA que ya usas (**Claude** o **ChatGPT**) y te enseña la respuesta en una cápsula pequeña y casi transparente. El mismo atajo la oculta.
 
-- Claude: CLI oficial `claude -p` (stream-json, imagen en base64), con un proceso precalentado (~0,6 s por respuesta).
-- ChatGPT: el `codex` que trae la app de ChatGPT, con su sesión (`codex exec -i`).
-- No guarda capturas ni conversaciones. El registro (`~/Library/Logs/vistazo.log`) solo guarda tiempos.
+- Sin icono en el Dock. Arranca con el Mac.
+- No guarda capturas ni conversaciones. El registro (`~/Library/Logs/vistazo.log`) solo anota tiempos.
+- Usa **tu propia** suscripción a través del CLI que ya tengas instalado; Vistazo no incluye ninguna IA ni pide claves de API.
 
-## Atajos
+> Herramienta de uso personal (estudiar, repasar, leer más rápido lo que tienes en pantalla). Úsala de forma honesta y respeta las normas de tu examen, tu empresa o tu universidad.
 
-- ⌘⇧Espacio: resolver / ocultar
-- ⌃⌘⇧Espacio: a fondo (respuesta + porqué)
-- ⌥⌘⇧Espacio: elegir zona con el ratón
-- ⌃⌘⇧C: copiar la última respuesta
-- ⌃⌘⇧M: cambiar de modelo
-- ⌃⌘⇧V: mostrar u ocultar el icono de la barra de menús
+## Requisitos
 
-## Archivos del usuario (`~/.config/vistazo/`)
+macOS 14 o posterior, y **una** de estas dos cosas:
 
-- `config.json`: modelo, transparencia, letra, posición, autoocultar…
-- `instrucciones.md`, `instrucciones-a-fondo.md`: system prompt de cada modo.
-- `memoria.md`: contexto fijo que se añade a cada pregunta (líneas sin `#`).
+- **Claude** — el CLI [`claude`](https://docs.claude.com/en/docs/claude-code/overview) instalado y con sesión iniciada en una cuenta de pago, o
+- **ChatGPT** — la app de ChatGPT instalada y con sesión iniciada (incluye el binario `codex` que Vistazo usa).
 
-## Compilar e instalar (en el Mac)
+Sin ninguna de las dos, la app se abre pero no puede responder.
 
+## Instalar
+
+### Opción A — desde el código (recomendada)
+
+Necesitas Xcode. En una terminal:
+
+```bash
+git clone https://github.com/Harold15000/vistazo.git
+cd vistazo
+scripts/setup-signing.sh   # una vez: certificado local (mantiene el permiso de pantalla entre compilaciones)
+scripts/build.sh           # compila, firma, instala en ~/Applications y arranca
 ```
-scripts/setup-signing.sh   # una vez: certificado "Vistazo Local" (mantiene el permiso de pantalla)
-scripts/build.sh           # compila, firma, instala en ~/Applications y arranca con launchd
-```
 
-## Probar por SSH
+### Opción B — con el .dmg
 
-El mando `vistazo` deja un testigo de un solo uso (`~/.config/vistazo/.remote`, válido 15 s). Sin él, la app ignora las órdenes, porque cualquier proceso puede mandar notificaciones Darwin.
+Genera el instalable con `scripts/dist.sh` (crea `build/Vistazo-<versión>.dmg`, binario universal Intel + Apple Silicon). Luego:
 
-```
-vistazo test       # resuelve ~/Library/Caches/Vistazo/test.png sin capturar la pantalla
-vistazo probe      # captura y descarta (comprueba el permiso)
-vistazo snapshot   # pinta la cápsula actual en ~/Library/Caches/Vistazo/capsula.png
-vistazo log
-```
+1. Abre el `.dmg` y arrastra **Vistazo** a **Aplicaciones**.
+2. En Aplicaciones, **clic derecho sobre Vistazo → Abrir → Abrir** (solo la primera vez; es una app sin firmar por la App Store). Si no te deja, ve a *Ajustes del sistema → Privacidad y seguridad* y pulsa *Abrir igualmente*.
+3. Concede el permiso en *Ajustes del sistema → Privacidad y seguridad → Grabación de pantalla y audio* → activa **Vistazo**. Si te lo pide, elige *Salir y volver a abrir*.
+
+## Uso
+
+1. Deja la pregunta en la ventana que tengas delante.
+2. Pulsa **⌘⇧Espacio** → la respuesta aparece abajo a la derecha.
+3. Vuelve a pulsar **⌘⇧Espacio** → se oculta.
+
+### Atajos
+
+| Atajo | Qué hace |
+|---|---|
+| ⌘⇧Espacio | Responder / ocultar |
+| ⌃⌘⇧Espacio | Respuesta con una breve explicación |
+| ⌥⌘⇧Espacio | Elegir una zona con el ratón |
+| ⌃⌘⇧C | Copiar la última respuesta |
+| ⌃⌘⇧M | Cambiar de modelo |
+| ⌃⌘⇧V | Mostrar u ocultar el icono de la barra de menús |
+
+## Ajustes (`~/.config/vistazo/`)
+
+- `config.json` — modelo, transparencia, tamaño de letra, posición, autoocultar, tiempo límite…
+- `instrucciones.md`, `instrucciones-a-fondo.md` — el *system prompt* de cada modo.
+- `memoria.md` — contexto fijo que se añade a cada pregunta (cada línea sin `#`).
+
+Desde el icono del ojo de la barra de menús tienes todo esto en un menú, sin tocar archivos.
+
+## Modelos
+
+Por defecto usa **Claude Fable** (el más rápido). Puedes elegir Sonnet, Opus, Haiku o **ChatGPT** con ⌃⌘⇧M o desde el menú. Si Claude se queda sin cupo, pasa solo al modelo de respaldo.
+
+## Privacidad
+
+- La captura se envía solo al CLI que elijas y no se guarda en disco (salvo un archivo temporal mínimo para ChatGPT, que se borra al terminar).
+- No hay telemetría ni servidores propios. Todo ocurre en tu Mac con tu cuenta.
+
+## Licencia
+
+MIT. Ver [LICENSE](LICENSE).

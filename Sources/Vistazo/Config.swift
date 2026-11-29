@@ -198,9 +198,10 @@ enum Defaults {
 
     static let memory = """
     # Memoria de Vistazo
-    # Cada línea sin # delante se añade a las instrucciones en todas las preguntas.
-    Estudio Ingeniería Informática en UNIR (online).
-    Me estoy formando como piloto (PPL): en preguntas de aviación, usa unidades aeronáuticas (kt, ft, NM, hPa).
+    # Cada línea SIN # delante se añade a las instrucciones en todas las preguntas.
+    # Escribe aquí tu contexto fijo. Ejemplos (quita el # para activarlos):
+    # Estudio Ingeniería Informática; responde con rigor técnico.
+    # Prefiero unidades del Sistema Internacional.
     """
 }
 
