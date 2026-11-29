@@ -71,6 +71,8 @@ Con **control + cmd + mayúsculas + espacio** (⌃⌘⇧Espacio), la respuesta t
 
 ### Atajos (se cambian en *Ajustes → Atajos*)
 
+<p align="center"><img src="docs/img/atajos.png" width="620" alt="Chuleta de atajos: cada atajo con sus teclas dibujadas (cmd, mayúsculas, control, alt, espacio) y lo que hace en palabras sencillas"></p>
+
 | Atajo por defecto | Teclas | Qué hace |
 |---|---|---|
 | ⌘⇧Espacio | cmd + mayúsculas + espacio | Responder / ocultar |
