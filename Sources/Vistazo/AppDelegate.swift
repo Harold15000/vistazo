@@ -18,19 +18,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var gen = 0
     var askedPermission = false
     var lockFD: Int32 = -1
-    let version = "0.1.2"
+    let version = "0.2.0"
 
     // MARK: - Arranque
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let firstRun = !FileManager.default.fileExists(atPath: Settings.shared.file.path)
         Paths.ensure()
+        // ¿Ya hay una abierta? Si es de un binario anterior (se acaba de instalar una versión nueva encima), se le pide
+        // que salga; si es la misma, se le pide que salude y esta se va.
+        let me = ProcessInfo.processInfo.processIdentifier
+        let bid = Bundle.main.bundleIdentifier ?? "com.nexus.vistazo"
+        let others = NSRunningApplication.runningApplications(withBundleIdentifier: bid).filter { $0.processIdentifier != me }
+        if !others.isEmpty {
+            let built = Bundle.main.executableURL
+                .flatMap { try? FileManager.default.attributesOfItem(atPath: $0.path)[.modificationDate] as? Date }
+            let stale = others.contains { ($0.launchDate ?? .distantPast) < (built ?? .distantPast) }
+            Log.w(stale ? "hay una versión anterior abierta: le pido que salga" : "ya estaba abierta: le pido que salude")
+            Remote.send(stale ? "quit" : "hello")
+        }
         // Una sola instancia: cerrojo del sistema, que se suelta solo al morir el proceso (O_CLOEXEC: los claude
-        // hijos no lo heredan). Si otra se está cerrando (reinicio por el permiso), se espera hasta 4 s.
+        // hijos no lo heredan). Si otra se está cerrando (reinicio o actualización), se espera hasta 6 s.
         let fd = Darwin.open(Paths.support.appendingPathComponent("vistazo.lock").path,
                              O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         var waited = 0.0
         while fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) != 0 {
-            if waited >= 4 {
+            if waited >= 6 {
                 Log.w("ya hay otra instancia; salgo")
                 Log.flush()
                 exit(0)
@@ -54,6 +67,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         engine.prewarm()
         ensureAutostart()
+        Knowledge.shared.seedFromBundle()
+        Knowledge.shared.reload()
+        if firstRun {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+                self?.note("Vistazo está listo · pulsa ⌘⇧Espacio sobre una pregunta", seconds: 6)
+            }
+        }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake),
                                                           name: NSWorkspace.didWakeNotification, object: nil)
         Log.w("arranque v\(version) modelo=\(Settings.shared.model) claude=\(Paths.claude() ?? "no") "
@@ -148,6 +168,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             overlay.apply()
             refreshStatusItem()
             engine.prewarm(force: true)
+            Knowledge.shared.reload()
+        case "kbreload": Knowledge.shared.reload()
+        case "hello": note("Vistazo ya está abierto · ⌘⇧Espacio para usarlo", seconds: 3)
         case "relaunch": relaunch()
         case "quit": NSApp.terminate(nil)
         default: break
@@ -201,7 +224,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     shot = try await Capture.grab(target: s.target, maxEdge: s.maxEdge)
                 }
                 guard g == self.gen else { return }
-                self.ask(shot, deep: deep, test: test, g: g, choiceID: deep ? s.deepModel : s.model, model: nil)
+                self.overlay.thinking(on: shot.screen)
+                let kb = await Knowledge.shared.context(for: shot.jpeg)
+                guard g == self.gen else { return }
+                self.ask(shot, deep: deep, test: test, g: g, choiceID: deep ? s.deepModel : s.model, model: nil, kb: kb)
             } catch let e as VError {
                 guard g == self.gen else { return }
                 self.busy = false
@@ -214,7 +240,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    private func ask(_ shot: Capture.Shot, deep: Bool, test: Bool, g: Int, choiceID: String, model: String?) {
+    private func ask(_ shot: Capture.Shot, deep: Bool, test: Bool, g: Int, choiceID: String, model: String?,
+                     kb: KBContext? = nil) {
         let s = Settings.shared
         overlay.thinking(on: shot.screen)
         let job: Job
@@ -251,6 +278,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 var line = "ok \(job.label)\(deep ? " a fondo" : "") captura=\(shot.ms)ms "
                     + "\(Int(shot.size.width))x\(Int(shot.size.height)) \(shot.jpeg.count / 1024)KB \(warm) "
                     + "primera=\(ms(first))ms total=\(ms(Date()))ms"
+                if let kb { line += " kb=\(kb.count) \(kb.mode)\(kb.ocrMs > 0 ? " ocr=\(kb.ocrMs)ms" : "")" }
                 if test || s.logAnswers { line += " «\(t)»" }
                 Log.w(line)
                 self.engine.prewarm()
@@ -258,7 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 let c = Catalog.find(choiceID)
                 if e.isLimit, model == nil, c.provider == "claude", !s.fallback.isEmpty, c.model != s.fallback {
                     Log.w("límite en \(job.label): repito con \(s.fallback)")
-                    self.ask(shot, deep: deep, test: test, g: g, choiceID: choiceID, model: s.fallback)
+                    self.ask(shot, deep: deep, test: test, g: g, choiceID: choiceID, model: s.fallback, kb: kb)
                     return
                 }
                 self.busy = false
@@ -279,7 +307,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.engine.prewarm()
             }
         }
-        job.send(image: shot.jpeg, prompt: deep ? "Resuélvelo y explica brevemente el porqué." : "Resuelve.")
+        let task = deep ? "Resuélvelo y explica brevemente el porqué." : "Resuelve."
+        job.send(image: shot.jpeg, prompt: (kb.map { $0.block + "\n" } ?? "") + task)
     }
 
     private func showError(_ msg: String, on screen: NSScreen) {
@@ -476,6 +505,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item("Editar instrucciones…") { [weak self] in self?.edit(s.promptFile) })
         menu.addItem(item("Editar instrucciones a fondo…") { [weak self] in self?.edit(s.deepPromptFile) })
         menu.addItem(item("Editar memoria…") { [weak self] in self?.edit(s.memoryFile) })
+        let info = NSMenuItem(title: Knowledge.shared.summary, action: nil, keyEquivalent: "")
+        info.isEnabled = false
+        menu.addItem(sub("Base de conocimiento", [
+            item("Usar base de conocimiento", on: s.kbEnabled) { s.kbEnabled.toggle(); s.save() },
+            info,
+            .separator(),
+            item("Añadir documentos…") { [weak self] in self?.later { $0.importKB() } },
+            item("Abrir carpeta") { NSWorkspace.shared.open(Paths.kb) },
+            item("Recargar") { Knowledge.shared.reload() },
+        ]))
         menu.addItem(.separator())
         menu.addItem(item("Ocultar este icono      ⌃⌘⇧V") { [weak self] in self?.toggleIcon() })
         menu.addItem(item("Salir de Vistazo") { NSApp.terminate(nil) })
@@ -509,6 +548,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func preview() {
         overlay.apply()
         note("Así se verá la respuesta", seconds: 1.8)
+    }
+
+    /// "Añadir documentos…": PDF, Word, RTF, Markdown, texto, carpetas o un .zip con todo.
+    func importKB() {
+        NSApp.activate(ignoringOtherApps: true)
+        let p = NSOpenPanel()
+        p.title = "Añadir a la base de conocimiento"
+        p.message = "Elige PDF, Word, texto, una carpeta o un .zip"
+        p.prompt = "Añadir"
+        p.canChooseFiles = true
+        p.canChooseDirectories = true
+        p.allowsMultipleSelection = true
+        guard p.runModal() == .OK else { return }
+        let n = Knowledge.shared.importItems(p.urls)
+        Log.w("conocimiento: importados \(n) documentos")
+        note(n == 0 ? "no encontré documentos que pueda leer" : "añadiendo \(n) documentos…", seconds: 2)
+        Knowledge.shared.reload { [weak self] in
+            guard n > 0 else { return }
+            self?.note("Base de conocimiento: \(Knowledge.shared.summary)", seconds: 3)
+        }
     }
 
     private func edit(_ url: URL) {

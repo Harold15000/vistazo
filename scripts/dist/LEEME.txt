@@ -27,6 +27,14 @@ Otros atajos:
   ⌃⌘⇧V         mostrar/ocultar el icono del ojo (menú de ajustes)
 
 
+BASE DE CONOCIMIENTO (tu temario)
+- Si este Vistazo trae temario, se carga solo la primera vez que lo abres.
+- Para añadir más: icono del ojo (barra de arriba) → Base de conocimiento → Añadir documentos…
+  (PDF, Word, texto, una carpeta o un .zip).
+- Vistazo lee el texto de la pantalla en tu Mac, busca en tu temario lo relacionado y se lo pasa
+  a la IA junto con la captura.
+
+
 IMPORTANTE — hace falta una de estas dos cosas instalada en el Mac:
 - Claude Code (el comando "claude") con una cuenta de Claude con suscripción, o
 - la app de ChatGPT con la sesión iniciada (ChatGPT de pago).

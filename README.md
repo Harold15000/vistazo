@@ -63,6 +63,15 @@ Genera el instalable con `scripts/dist.sh` (crea `build/Vistazo-<versión>.dmg`,
 
 Desde el icono del ojo de la barra de menús tienes todo esto en un menú, sin tocar archivos.
 
+## Base de conocimiento
+
+Puedes darle a Vistazo tu propio material (apuntes, temario, manuales) para que responda según él:
+
+- Icono del ojo → **Base de conocimiento → Añadir documentos…** (PDF, Word, RTF, Markdown, texto, carpetas o un `.zip`). Se guardan en `~/.config/vistazo/conocimiento/`.
+- En cada pregunta, Vistazo lee el texto de la pantalla **en tu Mac** (OCR de Apple), busca los fragmentos más relacionados (BM25) y se los pasa a la IA junto con la captura. Si la base es pequeña, va entera.
+- Se puede activar o desactivar desde el mismo menú. Ajustes en `config.json`: `kbEnabled`, `kbTopK` (fragmentos por pregunta), `kbMaxChars`, `kbFullMax`.
+- `scripts/dist.sh --kb <carpeta> --suffix <nombre>` genera un `.dmg` que trae esos documentos dentro y los carga la primera vez. Ese `.dmg` es para uso privado: no lo publiques si el material no es tuyo.
+
 ## Modelos
 
 Por defecto usa **Claude Fable** (el más rápido). Puedes elegir Sonnet, Opus, Haiku o **ChatGPT** con ⌃⌘⇧M o desde el menú. Si Claude se queda sin cupo, pasa solo al modelo de respaldo.

@@ -13,9 +13,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>0.1.2</string>
+	<string>0.2.0</string>
 	<key>CFBundleVersion</key>
-	<string>3</string>
+	<string>4</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>14.0</string>
 	<key>LSUIElement</key>
@@ -24,5 +24,11 @@
 	<true/>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>Vistazo mira la ventana activa para responder la pregunta que tienes delante.</string>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Para añadir documentos a tu base de conocimiento.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Para añadir documentos a tu base de conocimiento.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Para añadir documentos a tu base de conocimiento.</string>
 </dict>
 </plist>

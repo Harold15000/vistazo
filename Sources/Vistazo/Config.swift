@@ -9,10 +9,12 @@ enum Paths {
     static let cache = home.appendingPathComponent("Library/Caches/Vistazo")
     /// Carpeta vacía donde corren los CLI (sin CLAUDE.md ni proyectos alrededor).
     static let workdir = support.appendingPathComponent("wd")
+    /// Base de conocimiento: PDF, Word, RTF, Markdown o texto que se consultan en cada pregunta.
+    static let kb = config.appendingPathComponent("conocimiento")
 
     static func ensure() {
         let fm = FileManager.default
-        for d in [config, support, workdir, cache] {
+        for d in [config, support, workdir, cache, kb] {
             try? fm.createDirectory(at: d, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: d.path)
         }
@@ -111,6 +113,10 @@ final class Settings {
     var prewarm = true
     var logAnswers = false
     var timeout = 45.0
+    var kbEnabled = true
+    var kbTopK = 6
+    var kbMaxChars = 9000
+    var kbFullMax = 24000
     var claudePath = ""
     var codexPath = ""
 
@@ -134,6 +140,7 @@ final class Settings {
         n("maxWidth", &maxWidth); s("corner", &corner); n("autoHide", &autoHide); s("target", &target)
         i("maxEdge", &maxEdge); b("menuIcon", &menuIcon); b("prewarm", &prewarm); b("logAnswers", &logAnswers)
         n("timeout", &timeout); s("claudePath", &claudePath); s("codexPath", &codexPath)
+        b("kbEnabled", &kbEnabled); i("kbTopK", &kbTopK); i("kbMaxChars", &kbMaxChars); i("kbFullMax", &kbFullMax)
     }
 
     func save() {
@@ -142,6 +149,7 @@ final class Settings {
             "opacity": opacity, "textOpacity": textOpacity, "fontSize": fontSize, "maxWidth": maxWidth,
             "corner": corner, "autoHide": autoHide, "target": target, "maxEdge": maxEdge, "menuIcon": menuIcon,
             "prewarm": prewarm, "logAnswers": logAnswers, "timeout": timeout, "claudePath": claudePath, "codexPath": codexPath,
+            "kbEnabled": kbEnabled, "kbTopK": kbTopK, "kbMaxChars": kbMaxChars, "kbFullMax": kbFullMax,
         ]
         if let d = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]) {
             try? d.write(to: file, options: .atomic)

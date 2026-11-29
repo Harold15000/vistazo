@@ -42,7 +42,14 @@ enum HotKeys {
 /// acaba de dejar el testigo ~/.config/vistazo/.remote (una app con sandbox u otro usuario no pueden escribir ahí).
 enum Remote {
     static let commands = ["toggle", "deep", "zone", "copy", "cycle", "icon", "test", "testdeep",
-                           "probe", "snapshot", "reload", "relaunch", "quit"]
+                           "probe", "snapshot", "reload", "relaunch", "quit", "hello", "kbreload"]
+
+    /// Manda una orden a la instancia que esté corriendo (deja el testigo y publica la notificación).
+    static func send(_ cmd: String) {
+        FileManager.default.createFile(atPath: tokenFile.path, contents: nil, attributes: [.posixPermissions: 0o600])
+        CFNotificationCenterPostNotification(CFNotificationCenterGetDarwinNotifyCenter(),
+                                             CFNotificationName("com.nexus.vistazo.\(cmd)" as CFString), nil, nil, true)
+    }
     private static var handler: ((String) -> Void)?
     private static let token = NSObject()
     static var tokenFile: URL { Paths.config.appendingPathComponent(".remote") }
