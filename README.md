@@ -58,24 +58,28 @@ scripts/build.sh           # compila, firma, instala en ~/Applications y arranca
 ## Uso
 
 1. Deja la pregunta en la ventana que tengas delante.
-2. Pulsa **⌘⇧Espacio**: la respuesta aparece abajo a la derecha.
-3. Vuelve a pulsar **⌘⇧Espacio** para ocultarla.
+2. Pulsa **cmd + mayúsculas + espacio** (⌘⇧Espacio): la respuesta aparece abajo a la derecha.
+3. Vuelve a pulsar **cmd + mayúsculas + espacio** para ocultarla.
 
-Con **⌃⌘⇧Espacio** la respuesta trae una breve explicación:
+<p align="center"><img src="docs/img/teclas.png" width="560" alt="Teclado de Mac: cmd, mayúsculas y espacio resaltados para responder; control, cmd, mayúsculas y espacio para la respuesta con explicación"></p>
+
+Los símbolos de Mac: **⌘ = cmd**, **⇧ = mayúsculas**, **⌃ = control**, **⌥ = alt** (opción). Mantén pulsadas las primeras teclas y pulsa la última.
+
+Con **control + cmd + mayúsculas + espacio** (⌃⌘⇧Espacio), la respuesta trae una breve explicación:
 
 <p align="center"><img src="docs/img/a-fondo.png" width="530" alt="Cápsula con «b) Júpiter» y dos líneas de explicación"></p>
 
 ### Atajos (se cambian en *Ajustes → Atajos*)
 
-| Atajo por defecto | Qué hace |
-|---|---|
-| ⌘⇧Espacio | Responder / ocultar |
-| ⌃⌘⇧Espacio | Respuesta con una breve explicación |
-| ⌥⌘⇧Espacio | Elegir una zona con el ratón |
-| ⌃⌘⇧C | Copiar la última respuesta |
-| ⌃⌘⇧M | Cambiar de modelo |
-| ⌃⌘⇧V | Mostrar u ocultar el icono de la barra de menús |
-| — | Abrir Ajustes (asígnale el que quieras) |
+| Atajo por defecto | Teclas | Qué hace |
+|---|---|---|
+| ⌘⇧Espacio | cmd + mayúsculas + espacio | Responder / ocultar |
+| ⌃⌘⇧Espacio | control + cmd + mayúsculas + espacio | Respuesta con una breve explicación |
+| ⌥⌘⇧Espacio | alt + cmd + mayúsculas + espacio | Elegir una zona con el ratón |
+| ⌃⌘⇧C | control + cmd + mayúsculas + C | Copiar la última respuesta |
+| ⌃⌘⇧M | control + cmd + mayúsculas + M | Cambiar de modelo |
+| ⌃⌘⇧V | control + cmd + mayúsculas + V | Mostrar u ocultar el icono de la barra de menús |
+| — | — | Abrir Ajustes (asígnale el que quieras; también se abre abriendo Vistazo desde Spotlight o Aplicaciones) |
 
 ## Conectar tu IA
 

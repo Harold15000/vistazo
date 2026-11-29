@@ -21,19 +21,23 @@ Ya está. Vistazo se queda arrancado (sin icono en el Dock) y se abre solo al en
 
 CÓMO SE USA
 - Deja la pregunta en la ventana que tengas delante.
-- Pulsa  ⌘ + ⇧ + Espacio  → la respuesta sale abajo a la derecha.
-- Vuelve a pulsar  ⌘ + ⇧ + Espacio  → se oculta.
+- Pulsa  cmd + mayúsculas + espacio  → la respuesta sale abajo a la derecha.
+  (Mantén pulsadas "cmd" y "mayúsculas", la tecla de la flecha hacia arriba, y pulsa la barra espaciadora.)
+- Vuelve a pulsar  cmd + mayúsculas + espacio  → se oculta.
+
+Los símbolos que verás:  ⌘ = cmd   ⇧ = mayúsculas   ⌃ = control   ⌥ = alt (opción)
 
 Otros atajos (los cambias en Ajustes → Atajos):
-  ⌃⌘⇧Espacio   respuesta con explicación
-  ⌥⌘⇧Espacio   rodear con el ratón solo una zona
-  ⌃⌘⇧C         copiar la última respuesta
-  ⌃⌘⇧M         cambiar de modelo
-  ⌃⌘⇧V         mostrar/ocultar el icono del ojo
+  control + cmd + mayúsculas + espacio   respuesta con explicación
+  alt + cmd + mayúsculas + espacio       rodear con el ratón solo una zona
+  control + cmd + mayúsculas + C         copiar la última respuesta
+  control + cmd + mayúsculas + M         cambiar de modelo
+  control + cmd + mayúsculas + V         mostrar/ocultar el icono del ojo
 
-AJUSTES: icono del ojo (barra de arriba) → Ajustes…
-  General (activar/desactivar), Atajos, Apariencia (tamaño, transparencia, posición),
-  Instrucciones, Proveedores y Conocimiento.
+AJUSTES: abre Vistazo como cualquier app (cmd + espacio, escribe "Vistazo" y pulsa Intro)
+  o usa el icono del ojo de la barra de arriba → Ajustes…
+  Pestañas: Primeros pasos, General (activar/desactivar), Atajos, Apariencia (tamaño, transparencia,
+  posición), Instrucciones, Proveedores y Conocimiento.
 
 
 BASE DE CONOCIMIENTO (tu temario)
