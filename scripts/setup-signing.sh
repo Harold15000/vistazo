@@ -49,5 +49,8 @@ security set-keychain-settings "$KC"
 security unlock-keychain -p "$PASS" "$KC"
 security import "$TMP/id.p12" -k "$KC" -P "$P12PASS" -T /usr/bin/codesign >/dev/null
 security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$KC" >/dev/null
+# codesign solo encuentra la identidad si el llavero está en la lista de búsqueda (se conserva lo que hubiera).
+security list-keychains -d user | grep -q "vistazo-firma" || \
+  security list-keychains -d user -s $(security list-keychains -d user | tr -d '"') "$KC"
 security find-identity -p codesigning "$KC"
 echo "Identidad '$NAME' creada en $KC"

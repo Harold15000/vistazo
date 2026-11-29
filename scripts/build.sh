@@ -31,7 +31,10 @@ cp Resources/Info.plist "$STAGE/Contents/Info.plist"
 
 echo "== firmando"
 security unlock-keychain -p "$(cat "$PASS_FILE")" "$KC"
-codesign --force --timestamp=none --sign "Vistazo Local" --keychain "$KC" "$STAGE"
+# El llavero tiene que estar en la lista de búsqueda: con --keychain a secas codesign no ve la identidad.
+security list-keychains -d user | grep -q "vistazo-firma" || \
+  security list-keychains -d user -s $(security list-keychains -d user | tr -d '"') "$KC"
+codesign --force --timestamp=none --sign "Vistazo Local" "$STAGE"
 codesign --verify --strict "$STAGE" && echo "firma OK"
 codesign -d -r- "$STAGE" 2>&1 | grep designated || true
 
