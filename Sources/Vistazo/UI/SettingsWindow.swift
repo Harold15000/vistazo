@@ -63,6 +63,10 @@ final class SettingsWindow: NSObject, NSWindowDelegate {
         NSApp.activate()
         window?.makeKeyAndOrderFront(nil)
         window?.orderFrontRegardless()
+        if let w = window {
+            Log.w("ajustes: ventana \(Int(w.frame.width))x\(Int(w.frame.height)) contenido "
+                  + "\(Int(w.contentLayoutRect.width))x\(Int(w.contentLayoutRect.height)) pantalla \(w.screen?.backingScaleFactor ?? 0)x")
+        }
     }
 
     func windowWillClose(_ notification: Notification) {
