@@ -229,11 +229,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Log.w("captura falló: \(error) permiso=\(Capture.hasPermission())")
         let tcc = "\(error)".contains("TCC") || "\(error)".contains("-3801") || !Capture.hasPermission()
         if tcc {
-            // Si el permiso se dio con la app abierta, macOS no lo aplica hasta reiniciarla: se reinicia sola una vez.
+            // Si el permiso se dio con la app abierta, macOS no lo aplica hasta reiniciarla: se reinicia sola
+            // (como mucho una vez cada 5 min) cuando ya está concedido o cuando ya se le abrieron los Ajustes.
             let last = UserDefaults.standard.double(forKey: "lastPermissionRelaunch")
-            if Date().timeIntervalSince1970 - last > 300 {
+            if (Capture.hasPermission() || askedPermission), Date().timeIntervalSince1970 - last > 300 {
                 UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastPermissionRelaunch")
-                overlay.flash("reiniciando Vistazo para aplicar el permiso… vuelve a pulsar", on: screen, seconds: 2)
+                overlay.flash("aplicando el permiso… vuelve a pulsar en 2 s", on: screen, seconds: 2)
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.relaunch() }
                 return
             }
