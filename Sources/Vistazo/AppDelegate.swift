@@ -1,0 +1,391 @@
+import AppKit
+import Carbon
+
+final class MenuAction: NSObject {
+    let f: () -> Void
+    init(_ f: @escaping () -> Void) { self.f = f }
+    @objc func run() { f() }
+}
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    var overlay: Overlay!
+    var engine: Engine!
+    var status: NSStatusItem?
+    var menuActions: [MenuAction] = []
+    var busy = false
+    var lastAnswer = ""
+    var gen = 0
+    var askedPermission = false
+    let version = "0.1.0"
+
+    // MARK: - Arranque
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let me = ProcessInfo.processInfo.processIdentifier
+        let bid = Bundle.main.bundleIdentifier ?? "com.nexus.vistazo"
+        if let other = NSRunningApplication.runningApplications(withBundleIdentifier: bid)
+            .first(where: { $0.processIdentifier != me }) {
+            Log.w("ya hay otra instancia (pid \(other.processIdentifier)); salgo")
+            exit(0)
+        }
+        Paths.ensure()
+        Settings.shared.ensureFiles()
+        Settings.shared.load()
+        overlay = Overlay()
+        engine = Engine()
+        registerHotKeys()
+        Remote.listen { [weak self] cmd in self?.remote(cmd) }
+        refreshStatusItem()
+        if !Capture.hasPermission() {
+            Log.w("sin permiso de grabación de pantalla: lo pido")
+            Capture.requestPermission()
+        }
+        engine.prewarm()
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake),
+                                                          name: NSWorkspace.didWakeNotification, object: nil)
+        Log.w("arranque v\(version) modelo=\(Settings.shared.model) claude=\(Paths.claude() ?? "no") "
+              + "chatgpt=\(Paths.codex() ?? "no") permiso=\(Capture.hasPermission())")
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        engine?.shutdown()
+    }
+
+    @objc func didWake() {
+        engine.prewarm(force: true)
+    }
+
+    private func registerHotKeys() {
+        HotKeys.install()
+        let cs = UInt32(cmdKey | shiftKey)
+        let ctrl = UInt32(controlKey)
+        let opt = UInt32(optionKey)
+        let space: UInt32 = 49, keyC: UInt32 = 8, keyM: UInt32 = 46, keyV: UInt32 = 9
+        let list: [(UInt32, UInt32, UInt32, String, () -> Void)] = [
+            (1, space, cs, "⌘⇧Espacio", { [weak self] in self?.toggle() }),
+            (2, space, cs | ctrl, "⌃⌘⇧Espacio", { [weak self] in self?.solve(deep: true) }),
+            (3, space, cs | opt, "⌥⌘⇧Espacio", { [weak self] in self?.solve(zone: true) }),
+            (4, keyC, cs | ctrl, "⌃⌘⇧C", { [weak self] in self?.copyAnswer() }),
+            (5, keyM, cs | ctrl, "⌃⌘⇧M", { [weak self] in self?.cycleModel() }),
+            (6, keyV, cs | ctrl, "⌃⌘⇧V", { [weak self] in self?.toggleIcon() }),
+        ]
+        var taken: [String] = []
+        for (id, key, mods, name, f) in list {
+            if !HotKeys.register(id: id, key: key, mods: mods, f) { taken.append(name) }
+        }
+        Log.w(taken.isEmpty ? "atajos OK" : "atajos ocupados por otra app: \(taken.joined(separator: ", "))")
+    }
+
+    // MARK: - Órdenes
+
+    func remote(_ cmd: String) {
+        Log.w("orden: \(cmd)")
+        switch cmd {
+        case "toggle": toggle()
+        case "deep": solve(deep: true)
+        case "zone": solve(zone: true)
+        case "copy": copyAnswer()
+        case "cycle": cycleModel()
+        case "icon": toggleIcon()
+        case "test": solve(test: true)
+        case "testdeep": solve(deep: true, test: true)
+        case "probe": probe()
+        case "snapshot": snapshot()
+        case "reload":
+            Settings.shared.load()
+            overlay.apply()
+            refreshStatusItem()
+            engine.prewarm(force: true)
+        case "quit": NSApp.terminate(nil)
+        default: break
+        }
+    }
+
+    /// El atajo principal: si hay algo en pantalla (o pensando), lo quita; si no, resuelve.
+    func toggle() {
+        if overlay.isShown || busy { stop() } else { solve() }
+    }
+
+    func stop() {
+        gen += 1
+        busy = false
+        engine.cancel()
+        overlay.hide()
+        engine.prewarm()
+    }
+
+    func solve(deep: Bool = false, zone: Bool = false, test: Bool = false) {
+        if overlay.isShown || busy {
+            engine.cancel()
+            overlay.hide(animated: false)
+        }
+        gen += 1
+        let g = gen
+        busy = true
+        let s = Settings.shared
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                let shot: Capture.Shot
+                if test {
+                    guard let f = Paths.testImage() else { throw VError(short: "no hay imagen de prueba") }
+                    shot = try Capture.load(file: f, maxEdge: s.maxEdge)
+                } else if zone {
+                    guard let z = try await Capture.zone(maxEdge: s.maxEdge) else {
+                        if g == self.gen { self.busy = false }
+                        return
+                    }
+                    shot = z
+                } else {
+                    shot = try await Capture.grab(target: s.target, maxEdge: s.maxEdge)
+                }
+                guard g == self.gen else { return }
+                self.ask(shot, deep: deep, test: test, g: g, choiceID: deep ? s.deepModel : s.model, model: nil)
+            } catch let e as VError {
+                guard g == self.gen else { return }
+                self.busy = false
+                self.showError(e.short, on: Capture.mouseScreen())
+            } catch {
+                guard g == self.gen else { return }
+                self.busy = false
+                self.captureFailed(error)
+            }
+        }
+    }
+
+    private func ask(_ shot: Capture.Shot, deep: Bool, test: Bool, g: Int, choiceID: String, model: String?) {
+        let s = Settings.shared
+        overlay.thinking(on: shot.screen)
+        let job: Job
+        do {
+            job = try engine.start(choiceID: choiceID, deep: deep, model: model)
+        } catch let e as VError {
+            busy = false
+            showError(e.short, on: shot.screen)
+            return
+        } catch {
+            busy = false
+            showError("\(error)", on: shot.screen)
+            return
+        }
+        let tSend = Date()
+        var first: Date?
+        job.onText = { [weak self] txt in
+            guard let self, g == self.gen else { return }
+            if first == nil { first = Date() }
+            let t = Text.clean(txt)
+            if !t.isEmpty { self.overlay.show(t, on: shot.screen) }
+        }
+        job.onDone = { [weak self] r in
+            guard let self, g == self.gen else { return }
+            func ms(_ d: Date?) -> Int { d.map { Int($0.timeIntervalSince(tSend) * 1000) } ?? -1 }
+            switch r {
+            case .success(let txt):
+                self.busy = false
+                let t = Text.clean(txt)
+                self.lastAnswer = t
+                self.overlay.show(t.isEmpty ? "—" : t, on: shot.screen)
+                self.overlay.scheduleAutoHide()
+                var line = "ok \(job.label)\(deep ? " a fondo" : "") captura=\(shot.ms)ms "
+                    + "\(Int(shot.size.width))x\(Int(shot.size.height)) \(shot.jpeg.count / 1024)KB "
+                    + "primera=\(ms(first))ms total=\(ms(Date()))ms"
+                if test || s.logAnswers { line += " «\(t)»" }
+                Log.w(line)
+                self.engine.prewarm()
+            case .failure(let e):
+                let c = Catalog.find(choiceID)
+                if e.isLimit, model == nil, c.provider == "claude", !s.fallback.isEmpty, c.model != s.fallback {
+                    Log.w("límite en \(job.label): repito con \(s.fallback)")
+                    self.ask(shot, deep: deep, test: test, g: g, choiceID: choiceID, model: s.fallback)
+                    return
+                }
+                self.busy = false
+                self.showError(e.short, on: shot.screen)
+                Log.w("error \(job.label): \(e.short) | \(e.detail.prefix(400))")
+                self.engine.prewarm()
+            }
+        }
+        job.send(image: shot.jpeg, prompt: deep ? "Resuélvelo y explica brevemente el porqué." : "Resuelve.")
+    }
+
+    private func showError(_ msg: String, on screen: NSScreen) {
+        overlay.show("× " + msg, on: screen, error: true)
+        overlay.scheduleAutoHide(seconds: 6)
+    }
+
+    private func captureFailed(_ error: Error) {
+        let screen = Capture.mouseScreen()
+        Log.w("captura falló: \(error) permiso=\(Capture.hasPermission())")
+        if !Capture.hasPermission() {
+            showError("falta el permiso de grabación de pantalla", on: screen)
+            if !askedPermission {
+                askedPermission = true
+                Capture.openPermissionSettings()
+            }
+        } else {
+            showError("no pude capturar la pantalla", on: screen)
+        }
+    }
+
+    func copyAnswer() {
+        guard !lastAnswer.isEmpty else {
+            overlay.flash("nada que copiar", on: Capture.mouseScreen(), seconds: 0.9)
+            return
+        }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(lastAnswer, forType: .string)
+        overlay.flash("copiado", on: Capture.mouseScreen(), seconds: 0.9)
+    }
+
+    func cycleModel() {
+        let list = Catalog.available
+        guard !list.isEmpty else { return }
+        let i = list.firstIndex { $0.id == Settings.shared.model } ?? -1
+        let next = list[(i + 1) % list.count]
+        setModel(next.id)
+        overlay.flash("Modelo: \(next.label)", on: Capture.mouseScreen())
+    }
+
+    func setModel(_ id: String) {
+        Settings.shared.model = id
+        Settings.shared.save()
+        engine.prewarm(force: true)
+        Log.w("modelo → \(id)")
+    }
+
+    func toggleIcon() {
+        let s = Settings.shared
+        s.menuIcon.toggle()
+        s.save()
+        refreshStatusItem()
+        overlay.flash(s.menuIcon ? "icono visible" : "icono oculto · ⌃⌘⇧V lo recupera", on: Capture.mouseScreen())
+    }
+
+    private func probe() {
+        Task {
+            do {
+                let s = try await Capture.grab(target: Settings.shared.target, maxEdge: Settings.shared.maxEdge)
+                Log.w("probe OK \(Int(s.size.width))x\(Int(s.size.height)) \(s.jpeg.count / 1024)KB \(s.ms)ms "
+                      + "permiso=\(Capture.hasPermission())")
+            } catch {
+                Log.w("probe falló: \(error) permiso=\(Capture.hasPermission())")
+            }
+        }
+    }
+
+    private func snapshot() {
+        let url = Paths.cache.appendingPathComponent("capsula.png")
+        guard let png = overlay.renderPNG(over: Paths.testImage()) else {
+            Log.w("snapshot: nada que pintar")
+            return
+        }
+        try? png.write(to: url)
+        Log.w("snapshot → \(url.path)")
+    }
+
+    // MARK: - Menú de la barra (opcional)
+
+    private func refreshStatusItem() {
+        if Settings.shared.menuIcon {
+            guard status == nil else { return }
+            let it = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            let img = NSImage(systemSymbolName: "eye", accessibilityDescription: "Vistazo")
+            img?.isTemplate = true
+            it.button?.image = img
+            let m = NSMenu()
+            m.autoenablesItems = false
+            m.delegate = self
+            it.menu = m
+            status = it
+        } else if let st = status {
+            NSStatusBar.system.removeStatusItem(st)
+            status = nil
+        }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        menuActions.removeAll()
+        let s = Settings.shared
+        menu.addItem(item("Resolver      ⌘⇧Espacio") { [weak self] in self?.later { $0.solve() } })
+        menu.addItem(item("A fondo      ⌃⌘⇧Espacio") { [weak self] in self?.later { $0.solve(deep: true) } })
+        menu.addItem(item("Elegir zona      ⌥⌘⇧Espacio") { [weak self] in self?.later { $0.solve(zone: true) } })
+        menu.addItem(.separator())
+        let models = Catalog.available
+        menu.addItem(sub("Modelo", models.map { c in
+            item(c.label, on: s.model == c.id) { [weak self] in self?.setModel(c.id) }
+        }))
+        menu.addItem(sub("Modelo a fondo", models.map { c in
+            item(c.label, on: s.deepModel == c.id) { s.deepModel = c.id; s.save() }
+        }))
+        menu.addItem(sub("Capturar", [
+            item("Ventana activa", on: s.target == "window") { s.target = "window"; s.save() },
+            item("Pantalla entera", on: s.target == "screen") { s.target = "screen"; s.save() },
+        ]))
+        menu.addItem(.separator())
+        let ops: [(String, Double)] = [("Casi invisible", 0.2), ("Discreta", 0.4), ("Normal", 0.6), ("Opaca", 0.85)]
+        menu.addItem(sub("Transparencia", ops.map { (n, v) in
+            item(n, on: abs(s.opacity - v) < 0.01) { [weak self] in s.opacity = v; s.save(); self?.preview() }
+        }))
+        let sizes: [Double] = [11, 12, 13, 14, 16]
+        menu.addItem(sub("Letra", sizes.map { v in
+            item("\(Int(v)) pt", on: s.fontSize == v) { [weak self] in s.fontSize = v; s.save(); self?.preview() }
+        }))
+        let corners: [(String, String)] = [("Abajo a la derecha", "bottomRight"), ("Abajo a la izquierda", "bottomLeft"),
+                                           ("Arriba a la derecha", "topRight"), ("Arriba a la izquierda", "topLeft")]
+        menu.addItem(sub("Posición", corners.map { (n, v) in
+            item(n, on: s.corner == v) { [weak self] in s.corner = v; s.save(); self?.preview() }
+        }))
+        let hides: [(String, Double)] = [("Nunca", 0), ("A los 10 s", 10), ("A los 20 s", 20), ("A los 45 s", 45)]
+        menu.addItem(sub("Ocultar sola", hides.map { (n, v) in
+            item(n, on: s.autoHide == v) { s.autoHide = v; s.save() }
+        }))
+        menu.addItem(.separator())
+        let copy = item("Copiar última respuesta      ⌃⌘⇧C") { [weak self] in self?.copyAnswer() }
+        copy.isEnabled = !lastAnswer.isEmpty
+        menu.addItem(copy)
+        menu.addItem(item("Cambiar de modelo      ⌃⌘⇧M") { [weak self] in self?.cycleModel() })
+        menu.addItem(item("Editar instrucciones…") { [weak self] in self?.edit(s.promptFile) })
+        menu.addItem(item("Editar instrucciones a fondo…") { [weak self] in self?.edit(s.deepPromptFile) })
+        menu.addItem(item("Editar memoria…") { [weak self] in self?.edit(s.memoryFile) })
+        menu.addItem(.separator())
+        menu.addItem(item("Ocultar este icono      ⌃⌘⇧V") { [weak self] in self?.toggleIcon() })
+        menu.addItem(item("Salir de Vistazo") { NSApp.terminate(nil) })
+    }
+
+    private func item(_ title: String, on: Bool = false, _ f: @escaping () -> Void) -> NSMenuItem {
+        let a = MenuAction(f)
+        menuActions.append(a)
+        let it = NSMenuItem(title: title, action: #selector(MenuAction.run), keyEquivalent: "")
+        it.target = a
+        it.state = on ? .on : .off
+        return it
+    }
+
+    private func sub(_ title: String, _ items: [NSMenuItem]) -> NSMenuItem {
+        let it = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let m = NSMenu()
+        m.autoenablesItems = false
+        items.forEach { m.addItem($0) }
+        it.submenu = m
+        return it
+    }
+
+    /// Las acciones del menú esperan a que se cierre, para no capturarlo.
+    private func later(_ f: @escaping (AppDelegate) -> Void) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+            if let self { f(self) }
+        }
+    }
+
+    private func preview() {
+        overlay.apply()
+        overlay.flash("Así se verá la respuesta", on: Capture.mouseScreen(), seconds: 1.8)
+    }
+
+    private func edit(_ url: URL) {
+        let textEdit = URL(fileURLWithPath: "/System/Applications/TextEdit.app")
+        NSWorkspace.shared.open([url], withApplicationAt: textEdit, configuration: NSWorkspace.OpenConfiguration())
+    }
+}
