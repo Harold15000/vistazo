@@ -1,4 +1,4 @@
-// Casos de prueba de Text.clean (se concatena detrás del enum Text real de Config.swift).
+// Casos de prueba de AnswerText.clean (se concatena detrás del enum AnswerText real de Config.swift).
 let cases: [(String, String)] = [
     ("**114,7 L**", "114,7 L"),
     ("x**2 + y**2", "x**2 + y**2"),
@@ -12,7 +12,7 @@ let cases: [(String, String)] = [
 ]
 var fails = 0
 for (input, want) in cases {
-    let got = Text.clean(input)
+    let got = AnswerText.clean(input)
     if got != want {
         fails += 1
         print("FALLO:", input.debugDescription, "→", got.debugDescription, "(esperado", want.debugDescription + ")")

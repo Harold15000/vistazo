@@ -9,6 +9,8 @@ final class MenuAction: NSObject {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    static weak var shared: AppDelegate?
+    static let versionString = "0.3.0"
     var overlay: Overlay!
     var engine: Engine!
     var status: NSStatusItem?
@@ -18,7 +20,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var gen = 0
     var askedPermission = false
     var lockFD: Int32 = -1
-    let version = "0.2.0"
+    var version: String { AppDelegate.versionString }
 
     // MARK: - Arranque
 
@@ -264,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         job.onText = { [weak self] txt in
             guard let self, g == self.gen else { return }
             if first == nil { first = Date() }
-            let t = Text.clean(txt)
+            let t = AnswerText.clean(txt)
             if !t.isEmpty { self.overlay.show(t, on: shot.screen) }
         }
         job.onDone = { [weak self] r in
@@ -273,7 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             switch r {
             case .success(let txt):
                 self.busy = false
-                let t = Text.clean(txt)
+                let t = AnswerText.clean(txt)
                 self.lastAnswer = t
                 self.overlay.show(t.isEmpty ? "—" : t, on: shot.screen)
                 self.overlay.scheduleAutoHide()

@@ -17,7 +17,7 @@ json.dump(d,open('$C','w'),indent=2,ensure_ascii=False)"
 cp "$C" "$BAK"
 
 step "limpieza de markdown"
-{ echo 'import Foundation'; sed -n '/^enum Text {/,$p' ~/projects/vistazo/Sources/Vistazo/Config.swift; cat ~/projects/vistazo/scripts/tests/clean_cases.swift; } > /tmp/ct.swift
+{ echo 'import Foundation'; sed -n '/^enum AnswerText {/,$p' ~/projects/vistazo/Sources/Vistazo/Config.swift; cat ~/projects/vistazo/scripts/tests/clean_cases.swift; } > /tmp/ct.swift
 swift /tmp/ct.swift 2>&1 | tail -5
 
 step "reinicio (vistazo relaunch)"
