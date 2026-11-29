@@ -2,3 +2,6 @@
 build/
 .swiftpm/
 *.xcodeproj/
+
+# caché de wrangler (lleva el id de la cuenta de Cloudflare)
+.wrangler/
