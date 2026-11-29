@@ -14,6 +14,16 @@ enum Paths {
         let fm = FileManager.default
         for d in [config, support, workdir, cache] {
             try? fm.createDirectory(at: d, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try? fm.setAttributes([.posixPermissions: 0o700], ofItemAtPath: d.path)
+        }
+    }
+
+    /// Borra capturas temporales que hubiera dejado una ejecución que murió a medias.
+    static func cleanTemp() {
+        let fm = FileManager.default
+        for f in (try? fm.contentsOfDirectory(at: cache, includingPropertiesForKeys: nil)) ?? [] {
+            let n = f.lastPathComponent
+            if n.hasPrefix("c-") || n.hasPrefix("z-") || n == "capsula.png" { try? fm.removeItem(at: f) }
         }
     }
 
@@ -100,6 +110,7 @@ final class Settings {
     var menuIcon = true
     var prewarm = true
     var logAnswers = false
+    var timeout = 45.0
     var claudePath = ""
     var codexPath = ""
 
@@ -109,8 +120,11 @@ final class Settings {
     var memoryFile: URL { Paths.config.appendingPathComponent("memoria.md") }
 
     func load() {
-        guard let d = try? Data(contentsOf: file),
-              let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { save(); return }
+        guard let d = try? Data(contentsOf: file) else { save(); return }
+        guard let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else {
+            Log.w("config.json no es JSON válido: no lo toco y sigo con los ajustes que tenía")
+            return
+        }
         func s(_ k: String, _ v: inout String) { if let x = o[k] as? String { v = x } }
         func n(_ k: String, _ v: inout Double) { if let x = o[k] as? NSNumber { v = x.doubleValue } }
         func i(_ k: String, _ v: inout Int) { if let x = o[k] as? NSNumber { v = x.intValue } }
@@ -119,7 +133,7 @@ final class Settings {
         s("fallback", &fallback); n("opacity", &opacity); n("textOpacity", &textOpacity); n("fontSize", &fontSize)
         n("maxWidth", &maxWidth); s("corner", &corner); n("autoHide", &autoHide); s("target", &target)
         i("maxEdge", &maxEdge); b("menuIcon", &menuIcon); b("prewarm", &prewarm); b("logAnswers", &logAnswers)
-        s("claudePath", &claudePath); s("codexPath", &codexPath)
+        n("timeout", &timeout); s("claudePath", &claudePath); s("codexPath", &codexPath)
     }
 
     func save() {
@@ -127,7 +141,7 @@ final class Settings {
             "model": model, "deepModel": deepModel, "effort": effort, "deepEffort": deepEffort, "fallback": fallback,
             "opacity": opacity, "textOpacity": textOpacity, "fontSize": fontSize, "maxWidth": maxWidth,
             "corner": corner, "autoHide": autoHide, "target": target, "maxEdge": maxEdge, "menuIcon": menuIcon,
-            "prewarm": prewarm, "logAnswers": logAnswers, "claudePath": claudePath, "codexPath": codexPath,
+            "prewarm": prewarm, "logAnswers": logAnswers, "timeout": timeout, "claudePath": claudePath, "codexPath": codexPath,
         ]
         if let d = try? JSONSerialization.data(withJSONObject: o, options: [.prettyPrinted, .sortedKeys]) {
             try? d.write(to: file, options: .atomic)
@@ -191,12 +205,17 @@ enum Defaults {
 // MARK: - Limpieza del texto que se pinta
 
 enum Text {
+    /// Quita solo el markdown de adorno (negrita, código en línea, vallas de código y títulos).
+    /// No toca x**2, **kwargs, #include, #FF8800 ni la sangría del código.
     static func clean(_ s: String) -> String {
-        var t = s.replacingOccurrences(of: "**", with: "").replacingOccurrences(of: "`", with: "")
-        t = t.components(separatedBy: "\n").map { line -> String in
-            var l = Substring(line)
-            while l.hasPrefix("#") { l = l.dropFirst() }
-            return l.trimmingCharacters(in: .whitespaces)
+        func re(_ t: String, _ p: String, _ r: String) -> String {
+            t.replacingOccurrences(of: p, with: r, options: .regularExpression)
+        }
+        var t = re(s, #"(?m)^[ \t]*```[^\n]*\n?"#, "")
+        t = re(t, #"(?<![\w*])\*\*([^*\n]+?)\*\*(?![\w*])"#, "$1")
+        t = re(t, #"`([^`\n]+)`"#, "$1")
+        t = t.components(separatedBy: "\n").map { line in
+            re(re(line, #"^ {0,3}#{1,6}[ \t]+"#, ""), #"[ \t]+$"#, "")
         }.joined(separator: "\n")
         while t.contains("\n\n") { t = t.replacingOccurrences(of: "\n\n", with: "\n") }
         return t.trimmingCharacters(in: .whitespacesAndNewlines)

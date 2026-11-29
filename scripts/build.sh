@@ -49,6 +49,10 @@ rm -rf "$DEST"
 ditto "$STAGE" "$DEST"
 sed "s#__HOME__#$HOME#g" scripts/com.nexus.vistazo.plist > "$HOME/Library/LaunchAgents/$LABEL.plist"
 install -m 755 scripts/vistazo "$HOME/.local/bin/vistazo"
-launchctl bootstrap "gui/$UIDN" "$HOME/Library/LaunchAgents/$LABEL.plist"
+# Justo después del bootout, launchd a veces aún no ha soltado el servicio («Bootstrap failed: 5»): se reintenta.
+for i in 1 2 3 4 5; do
+  launchctl bootstrap "gui/$UIDN" "$HOME/Library/LaunchAgents/$LABEL.plist" 2>/dev/null && break
+  sleep 1
+done
 sleep 1.5
 if pgrep -x Vistazo >/dev/null; then echo "Vistazo en marcha (pid $(pgrep -x Vistazo | head -1))"; else echo "ERROR: Vistazo no arrancó"; exit 1; fi

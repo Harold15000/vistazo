@@ -12,6 +12,9 @@ enum Log {
         return f
     }()
 
+    /// Espera a que se escriba lo pendiente (antes de un exit).
+    static func flush() { q.sync {} }
+
     static func w(_ s: String) {
         let line = "\(fmt.string(from: Date())) \(s)\n"
         q.async {

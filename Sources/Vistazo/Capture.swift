@@ -84,17 +84,27 @@ enum Capture {
     }
 
     /// Zona elegida con el ratón (selector del sistema). Devuelve nil si se cancela con Esc.
+    private static var zoneProc: Process?
+
+    /// Cierra el selector de zona si está abierto (al ocultar o al lanzar otra pregunta).
+    static func cancelZone() {
+        if let p = zoneProc, p.isRunning { p.terminate() }
+        zoneProc = nil
+    }
+
     static func zone(maxEdge: Int) async throws -> Shot? {
         let t0 = Date()
         let url = Paths.cache.appendingPathComponent("z-\(UUID().uuidString).png")
         let screen = mouseScreen()
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-i", "-x", "-o", url.path]
+        zoneProc = p
         let status: Int32 = await withCheckedContinuation { cont in
-            let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-            p.arguments = ["-i", "-x", "-o", url.path]
             p.terminationHandler = { cont.resume(returning: $0.terminationStatus) }
             do { try p.run() } catch { cont.resume(returning: -1) }
         }
+        if zoneProc === p { zoneProc = nil }
         defer { try? FileManager.default.removeItem(at: url) }
         guard FileManager.default.fileExists(atPath: url.path) else {
             Log.w("zona cancelada (screencapture=\(status))")

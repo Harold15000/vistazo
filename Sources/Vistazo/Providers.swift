@@ -163,9 +163,12 @@ final class ClaudeJob: Job {
     private func eof() {
         exited = true
         guard !finished, sent else { return }
-        let err = String(data: errBuf, encoding: .utf8) ?? ""
         if !text.isEmpty { finish(text); return }
-        fail(VError.from(err.isEmpty ? "Claude se cerró sin responder" : err))
+        // Deja llegar lo que quede de stderr: ahí suele venir el motivo (sin sesión, límite, opción nueva…).
+        q.asyncAfter(deadline: .now() + 0.3) { [self] in
+            let err = String(data: errBuf, encoding: .utf8) ?? ""
+            fail(VError.from(err.isEmpty ? "Claude se cerró sin responder" : err))
+        }
     }
 
     private func finish(_ s: String) {
@@ -238,8 +241,9 @@ final class CodexJob: Job {
         var args = ["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
                     "-s", "read-only", "--json", "--color", "never", "-c", "model_reasoning_effort=\"\(effort)\""]
         if !model.isEmpty { args += ["-m", model] }
-        args += [system + "\n\n" + prompt + "\n(No ejecutes comandos ni abras archivos: responde directamente.)",
-                 "-i", f.path]
+        // `--` antes del texto: si las instrucciones empiezan por «-», codex no las toma por una opción.
+        args += ["-i", f.path, "--",
+                 system + "\n\n" + prompt + "\n(No ejecutes comandos ni abras archivos: responde directamente.)"]
         p.arguments = args
         p.currentDirectoryURL = Paths.workdir
         p.environment = Paths.childEnv()
@@ -314,8 +318,10 @@ final class CodexJob: Job {
         cleanup()
         guard !finished else { return }
         if !text.isEmpty { finish(text); return }
-        let err = String(data: errBuf, encoding: .utf8) ?? ""
-        fail(VError.from(lastError.isEmpty ? err : lastError, service: "ChatGPT"))
+        q.asyncAfter(deadline: .now() + 0.3) { [self] in  // deja llegar lo que quede de stderr
+            let err = String(data: errBuf, encoding: .utf8) ?? ""
+            fail(VError.from(lastError.isEmpty ? err : lastError, service: "ChatGPT"))
+        }
     }
 
     private func cleanup() {

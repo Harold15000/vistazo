@@ -17,28 +17,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var lastAnswer = ""
     var gen = 0
     var askedPermission = false
-    let version = "0.1.0"
+    var lockFD: Int32 = -1
+    let version = "0.1.1"
 
     // MARK: - Arranque
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let me = ProcessInfo.processInfo.processIdentifier
-        let bid = Bundle.main.bundleIdentifier ?? "com.nexus.vistazo"
-        // Una sola instancia. Si otra se está cerrando (reinicio para aplicar el permiso), se la espera un poco.
-        func other() -> pid_t? {
-            NSRunningApplication.runningApplications(withBundleIdentifier: bid)
-                .map(\.processIdentifier).first { $0 != me && kill($0, 0) == 0 }
-        }
+        Paths.ensure()
+        // Una sola instancia: cerrojo del sistema, que se suelta solo al morir el proceso (O_CLOEXEC: los claude
+        // hijos no lo heredan). Si otra se está cerrando (reinicio por el permiso), se espera hasta 4 s.
+        let fd = Darwin.open(Paths.support.appendingPathComponent("vistazo.lock").path,
+                             O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         var waited = 0.0
-        while other() != nil && waited < 4 {
+        while fd >= 0 && flock(fd, LOCK_EX | LOCK_NB) != 0 {
+            if waited >= 4 {
+                Log.w("ya hay otra instancia; salgo")
+                Log.flush()
+                exit(0)
+            }
             Thread.sleep(forTimeInterval: 0.25)
             waited += 0.25
         }
-        if let pid = other() {
-            Log.w("ya hay otra instancia (pid \(pid)); salgo")
-            exit(0)
-        }
-        Paths.ensure()
+        lockFD = fd
+        Paths.cleanTemp()
         Settings.shared.ensureFiles()
         Settings.shared.load()
         overlay = Overlay()
@@ -91,6 +92,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func remote(_ cmd: String) {
         Log.w("orden: \(cmd)")
+        guard !NSScreen.screens.isEmpty || ["reload", "relaunch", "quit"].contains(cmd) else {
+            Log.w("sin pantallas: ignoro la orden")
+            return
+        }
         switch cmd {
         case "toggle": toggle()
         case "deep": solve(deep: true)
@@ -107,6 +112,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             overlay.apply()
             refreshStatusItem()
             engine.prewarm(force: true)
+        case "relaunch": relaunch()
         case "quit": NSApp.terminate(nil)
         default: break
         }
@@ -114,10 +120,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     /// El atajo principal: si hay algo en pantalla (o pensando), lo quita; si no, resuelve.
     func toggle() {
+        guard !NSScreen.screens.isEmpty else { return }
         if overlay.isShown || busy { stop() } else { solve() }
     }
 
     func stop() {
+        Capture.cancelZone()
         gen += 1
         busy = false
         engine.cancel()
@@ -126,6 +134,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func solve(deep: Bool = false, zone: Bool = false, test: Bool = false) {
+        guard !NSScreen.screens.isEmpty else { Log.w("sin pantallas"); return }
+        Capture.cancelZone()
         if overlay.isShown || busy {
             engine.cancel()
             overlay.hide(animated: false)
@@ -142,6 +152,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     guard let f = Paths.testImage() else { throw VError(short: "no hay imagen de prueba") }
                     shot = try Capture.load(file: f, maxEdge: s.maxEdge)
                 } else if zone {
+                    // Sin permiso, screencapture solo ve el fondo de escritorio: mejor el aviso del permiso.
+                    guard Capture.hasPermission() else {
+                        throw CaptureFailure(reason: "TCC: sin permiso de grabación de pantalla")
+                    }
                     guard let z = try await Capture.zone(maxEdge: s.maxEdge) else {
                         if g == self.gen { self.busy = false }
                         return
@@ -216,6 +230,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.engine.prewarm()
             }
         }
+        // Si el CLI se cuelga (red caída, API saturada), la cápsula no se queda pensando para siempre.
+        let limit: Double = deep ? max(120, s.timeout) : s.timeout
+        if limit > 0 {
+            DispatchQueue.main.asyncAfter(deadline: .now() + limit) { [weak self, weak job] in
+                guard let self, let job, g == self.gen, self.busy, self.engine.active === job else { return }
+                Log.w("sin respuesta de \(job.label) en \(Int(limit)) s: cancelo")
+                self.engine.cancel()
+                self.busy = false
+                self.showError("sin respuesta en \(Int(limit)) s", on: shot.screen)
+                self.engine.prewarm()
+            }
+        }
         job.send(image: shot.jpeg, prompt: deep ? "Resuélvelo y explica brevemente el porqué." : "Resuelve.")
     }
 
@@ -260,26 +286,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// Reinicio limpio: launchd vuelve a lanzar la app (y si no venía de launchd, la lanza igual).
+    /// Reinicio limpio. Con el LaunchAgent cargado, `kickstart -k` mata esta instancia y arranca otra; si no lo
+    /// está (app abierta a mano), se relanza con LaunchServices y esta sale (la nueva espera al cerrojo).
     func relaunch() {
         Log.w("reinicio")
         engine?.shutdown()
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/launchctl")
         p.arguments = ["kickstart", "-k", "gui/\(getuid())/com.nexus.vistazo"]
-        try? p.run()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { exit(0) }
+        p.terminationHandler = { proc in
+            let st = proc.terminationStatus
+            DispatchQueue.main.async {
+                if st == 0 { Log.flush(); exit(0) }
+                Log.w("kickstart falló (\(st)): me relanzo con LaunchServices")
+                let c = NSWorkspace.OpenConfiguration()
+                c.createsNewApplicationInstance = true
+                NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: c) { _, err in
+                    if let err { Log.w("no pude relanzarme: \(err)") }
+                }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { Log.flush(); exit(0) }
+            }
+        }
+        do { try p.run() } catch { Log.flush(); exit(1) }  // salida ≠ 0: si viene de launchd, KeepAlive la relanza
     }
 
     func copyAnswer() {
         guard !lastAnswer.isEmpty else {
-            overlay.flash("nada que copiar", on: Capture.mouseScreen(), seconds: 0.9)
+            note("nada que copiar", seconds: 0.9)
             return
         }
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(lastAnswer, forType: .string)
-        overlay.flash("copiado", on: Capture.mouseScreen(), seconds: 0.9)
+        note("copiado", seconds: 0.9)
+    }
+
+    /// Aviso breve en la cápsula (si no hay ninguna pantalla, no se pinta nada).
+    private func note(_ msg: String, seconds: Double? = nil) {
+        guard !NSScreen.screens.isEmpty else { return }
+        if let seconds { overlay.flash(msg, on: Capture.mouseScreen(), seconds: seconds) }
+        else { overlay.flash(msg, on: Capture.mouseScreen()) }
     }
 
     func cycleModel() {
@@ -288,7 +334,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let i = list.firstIndex { $0.id == Settings.shared.model } ?? -1
         let next = list[(i + 1) % list.count]
         setModel(next.id)
-        overlay.flash("Modelo: \(next.label)", on: Capture.mouseScreen())
+        note("Modelo: \(next.label)")
     }
 
     func setModel(_ id: String) {
@@ -303,7 +349,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         s.menuIcon.toggle()
         s.save()
         refreshStatusItem()
-        overlay.flash(s.menuIcon ? "icono visible" : "icono oculto · ⌃⌘⇧V lo recupera", on: Capture.mouseScreen())
+        note(s.menuIcon ? "icono visible" : "icono oculto · ⌃⌘⇧V lo recupera")
     }
 
     private func probe() {
@@ -425,7 +471,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func preview() {
         overlay.apply()
-        overlay.flash("Así se verá la respuesta", on: Capture.mouseScreen(), seconds: 1.8)
+        note("Así se verá la respuesta", seconds: 1.8)
     }
 
     private func edit(_ url: URL) {

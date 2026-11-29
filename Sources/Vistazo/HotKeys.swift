@@ -38,11 +38,23 @@ enum HotKeys {
 }
 
 /// Órdenes por notificación Darwin: `notifyutil -p com.nexus.vistazo.<orden>` (sirve para probar por SSH).
+/// Las notificaciones Darwin las puede mandar cualquier proceso, así que solo se obedece si el mando `vistazo`
+/// acaba de dejar el testigo ~/.config/vistazo/.remote (una app con sandbox u otro usuario no pueden escribir ahí).
 enum Remote {
     static let commands = ["toggle", "deep", "zone", "copy", "cycle", "icon", "test", "testdeep",
-                           "probe", "snapshot", "reload", "quit"]
+                           "probe", "snapshot", "reload", "relaunch", "quit"]
     private static var handler: ((String) -> Void)?
     private static let token = NSObject()
+    static var tokenFile: URL { Paths.config.appendingPathComponent(".remote") }
+
+    /// El testigo vale una sola vez y durante 15 s.
+    static func authorized() -> Bool {
+        let fm = FileManager.default
+        guard let a = try? fm.attributesOfItem(atPath: tokenFile.path),
+              let m = a[.modificationDate] as? Date else { return false }
+        try? fm.removeItem(at: tokenFile)
+        return abs(m.timeIntervalSinceNow) < 15
+    }
 
     static func listen(_ h: @escaping (String) -> Void) {
         handler = h
@@ -53,7 +65,10 @@ enum Remote {
                 guard let raw = name?.rawValue else { return }
                 let full = raw as String
                 let cmd = String(full.split(separator: ".").last ?? "")
-                DispatchQueue.main.async { Remote.handler?(cmd) }
+                DispatchQueue.main.async {
+                    guard Remote.authorized() else { Log.w("orden \(cmd) ignorada: sin testigo"); return }
+                    Remote.handler?(cmd)
+                }
             }, "com.nexus.vistazo.\(c)" as CFString, nil, .deliverImmediately)
         }
     }

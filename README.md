@@ -30,6 +30,8 @@ scripts/build.sh           # compila, firma, instala en ~/Applications y arranca
 
 ## Probar por SSH
 
+El mando `vistazo` deja un testigo de un solo uso (`~/.config/vistazo/.remote`, válido 15 s). Sin él, la app ignora las órdenes, porque cualquier proceso puede mandar notificaciones Darwin.
+
 ```
 vistazo test       # resuelve ~/Library/Caches/Vistazo/test.png sin capturar la pantalla
 vistazo probe      # captura y descarta (comprueba el permiso)
